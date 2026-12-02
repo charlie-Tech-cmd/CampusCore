@@ -165,6 +165,11 @@ SMTP_PASSWORD=replace-with-secret
 SMTP_FROM=admissions@example.edu
 PUBLIC_BASE_URL=https://campus.example.edu
 PAYMENT_CREDENTIAL_ENCRYPTION_KEY=replace-with-a-32-byte-secret
+NOTIFICATION_PAYLOAD_ENCRYPTION_KEY=replace-with-a-different-32-byte-secret
+# Optional SMS HTTP gateway (HTTPS; JSON body: to, message, sender_id)
+SMS_API_URL=
+SMS_API_TOKEN=
+SMS_SENDER_ID=
 ```
 
 `PAYMENT_CREDENTIAL_ENCRYPTION_KEY` must be exactly 32 bytes and must be
@@ -195,6 +200,29 @@ To add a gateway, implement `payments.Provider` and register the adapter in
 `cmd/server/server.go`. The adapter should normalize amounts in the provider's
 minor-unit convention, validate supported currencies, verify signatures, and
 map provider statuses to the common payment status values.
+
+### Notifications
+
+In-app notifications are available at `GET /api/v1/notifications`, with
+per-user read endpoints at `/api/v1/notifications/read` and
+`/api/v1/notifications/read-all`. Email/SMS delivery is stored in a PostgreSQL
+outbox and processed by background workers; transient failures use exponential
+backoff and eventually move to a dead-letter state. Notification contents are
+AES-GCM encrypted in the outbox using `NOTIFICATION_PAYLOAD_ENCRYPTION_KEY`
+(32 bytes). Keep this key in deployment secrets and back it up securely.
+
+Institution administrators can configure available channels and templates:
+
+- `GET|PUT /api/v1/notifications/settings/channels`
+- `GET|PUT /api/v1/notifications/settings/templates`
+- `GET|POST /api/v1/notifications/settings/dead-letter`
+
+Templates support `{{.Title}}`, `{{.Message}}`, and `{{.UserID}}`. SMTP uses
+deployment-managed credentials. SMS uses an HTTPS JSON gateway adapter
+configured through `SMS_API_URL`, `SMS_API_TOKEN`, and `SMS_SENDER_ID`. An
+institution cannot enable a channel unless a sender is configured. To integrate
+a vendor with a different SMS API, implement `notification.Sender` and register
+it in `cmd/server/server.go`.
 
 ### Run the Application
 

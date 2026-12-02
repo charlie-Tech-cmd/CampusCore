@@ -2,98 +2,160 @@ package notification
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log"
 	"sync"
 	"time"
 )
 
-// Task defines the payload structure for our background processing queue
-type Task struct {
-	RecipientID string
-	Type        string // e.g., "email_tuition_receipt", "email_course_registration"
-	Payload     string
-}
-
-// Worker manages our concurrent background notification engine
 type Worker struct {
-	queue        chan Task
-	wg           sync.WaitGroup
-	shutdownChan chan struct{}
+	repository DeliveryRepository
+	senders    map[Channel]Sender
+	cipher     PayloadCipher
+	workers    int
+	retryDelay time.Duration
+	pollEvery  time.Duration
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
+	startOnce  sync.Once
+	stopOnce   sync.Once
 }
 
-// NewWorker initializes a thread-safe notification buffer channel queue
-func NewWorker(bufferSize int) *Worker {
+func NewWorker(_ int) *Worker {
 	return &Worker{
-		queue:        make(chan Task, bufferSize),
-		shutdownChan: make(chan struct{}),
+		workers:    4,
+		retryDelay: time.Second,
+		pollEvery:  500 * time.Millisecond,
+		senders:    make(map[Channel]Sender),
 	}
 }
 
-// Start spawns a dedicated background goroutine worker pool to drain the task queue
+func (w *Worker) Configure(
+	repository DeliveryRepository,
+	senders map[Channel]Sender,
+	cipher PayloadCipher,
+	workers int,
+	retryDelay time.Duration,
+) error {
+	if repository == nil {
+		return errors.New("notification delivery repository is required")
+	}
+	if len(senders) > 0 && cipher == nil {
+		return errors.New("notification payload cipher is required")
+	}
+	if workers <= 0 || retryDelay <= 0 {
+		return errors.New("notification worker settings are invalid")
+	}
+	w.repository = repository
+	w.cipher = cipher
+	w.senders = make(map[Channel]Sender, len(senders))
+	for channel, sender := range senders {
+		if channel != ChannelEmail && channel != ChannelSMS {
+			return errors.New("unsupported notification channel")
+		}
+		if sender == nil {
+			return errors.New("notification sender cannot be nil")
+		}
+		w.senders[channel] = sender
+	}
+	w.workers = workers
+	w.retryDelay = retryDelay
+	return nil
+}
+
 func (w *Worker) Start() {
-	w.wg.Add(1)
-	go func() {
-		defer w.wg.Done()
-		log.Println("📢 Notification engine background worker pool safely activated.")
+	w.startOnce.Do(func() {
+		if w.repository == nil {
+			log.Print("notification worker not started: delivery repository is not configured")
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		w.cancel = cancel
+		for i := 0; i < w.workers; i++ {
+			w.wg.Add(1)
+			go w.run(ctx)
+		}
+	})
+}
 
-		for {
-			select {
-			case task, open := <-w.queue:
-				if !open {
-					// The channel was explicitly closed during server teardown
-					return
-				}
-				// Process the notification task defensively
-				w.sendNotification(task)
+func (w *Worker) run(ctx context.Context) {
+	defer w.wg.Done()
+	ticker := time.NewTicker(w.pollEvery)
+	defer ticker.Stop()
 
-			case <-w.shutdownChan:
-				// Global termination catch signal caught
+	for {
+		delivery, err := w.repository.ClaimNext(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
 				return
 			}
+			log.Printf("claim notification delivery failed: %v", err)
+		} else if delivery != nil {
+			w.deliver(ctx, delivery)
+			continue
 		}
-	}()
-}
 
-// Enqueue puts a notification task onto our buffer without blocking the caller process
-func (w *Worker) Enqueue(task Task) bool {
-	select {
-	case w.queue <- task:
-		return true // Enqueued successfully
-	default:
-		log.Printf("⚠️ WARNING: Notification worker channel queue full! Dropping log task for %s", task.RecipientID)
-		return false // Queue buffer saturated (Defensive drop to protect server RAM memory limits)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }
 
-// sendNotification simulates our external network integrations (SMTP Mail servers, SMS Gateways)
-func (w *Worker) sendNotification(t Task) {
-	// Simulate minor network transport overhead delay safely (e.g., calling SendGrid/Twilio API)
-	time.Sleep(100 * time.Millisecond)
+func (w *Worker) deliver(ctx context.Context, delivery *Delivery) {
+	sender := w.senders[delivery.Channel]
+	var err error
+	if sender == nil {
+		err = errors.New("notification channel has no configured sender")
+	} else {
+		plaintext, decryptErr := w.cipher.Decrypt(delivery.Payload)
+		if decryptErr != nil {
+			err = decryptErr
+		} else {
+			var message Message
+			if decodeErr := json.Unmarshal(plaintext, &message); decodeErr != nil {
+				err = errors.New("notification payload is invalid")
+			} else {
+				sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				err = sender.Send(sendCtx, delivery.Recipient, message.Subject, message.Body)
+				cancel()
+			}
+		}
+	}
 
-	log.Printf("📬 [ASYNC NOTIFICATION SENT] Target: %s | Type: %s | Details: %s",
-		t.RecipientID, t.Type, t.Payload,
-	)
+	if err == nil {
+		if updateErr := w.repository.MarkSent(ctx, delivery.ID); updateErr != nil {
+			log.Printf("mark notification delivery %d sent failed: %v", delivery.ID, updateErr)
+		}
+		return
+	}
+
+	if updateErr := w.repository.RecordFailure(
+		ctx,
+		delivery.ID,
+		err,
+		w.retryDelay*time.Duration(1<<min(delivery.Attempts, 8)),
+	); updateErr != nil {
+		log.Printf("record notification delivery %d failure failed: %v", delivery.ID, updateErr)
+	}
 }
 
-// Stop executes an orderly drainage and teardown cascade during application shutdown
 func (w *Worker) Stop(ctx context.Context) {
-	log.Println("⚠️ Initiating graceful shutdown sequence for the notification worker pool...")
-
-	close(w.shutdownChan) // Signal loops to stop processing new inputs
-	close(w.queue)        // Close the task stream channel
-
-	// Create a channel to flag when waitgroup counters reach zero
-	finishedChan := make(chan struct{})
-	go func() {
-		w.wg.Wait()
-		close(finishedChan)
-	}()
-
-	// Block processing until workers finish handling remaining tasks or context deadline expires
-	select {
-	case <-finishedChan:
-		log.Println("✅ Notification background worker pool closed down cleanly with zero leaks.")
-	case <-ctx.Done():
-		log.Println("🚨 Coerced shutdown timeout expired: Notification worker terminated forcefully.")
-	}
+	w.stopOnce.Do(func() {
+		if w.cancel != nil {
+			w.cancel()
+		}
+		finished := make(chan struct{})
+		go func() {
+			w.wg.Wait()
+			close(finished)
+		}()
+		select {
+		case <-finished:
+		case <-ctx.Done():
+			log.Printf("notification worker shutdown timed out: %v", ctx.Err())
+		}
+	})
 }

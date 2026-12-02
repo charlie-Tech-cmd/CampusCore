@@ -169,6 +169,20 @@ func Validate(cfg *Config) error {
 	if cfg.Notification.ShutdownTimeout <= 0 {
 		return errors.New("notification shutdown timeout must be greater than zero")
 	}
+	if (cfg.Notification.SMSAPIURL == "") != (cfg.Notification.SMSAPIToken == "") {
+		return errors.New("SMS_API_URL and SMS_API_TOKEN must be configured together")
+	}
+	if cfg.Notification.SMSAPIURL != "" {
+		smsURL, err := url.Parse(cfg.Notification.SMSAPIURL)
+		if err != nil || smsURL.Scheme != "https" || smsURL.Host == "" ||
+			smsURL.User != nil || smsURL.Fragment != "" {
+			return errors.New("SMS_API_URL must be an absolute HTTPS URL")
+		}
+	}
+	if (cfg.Notification.SMTPHost != "" || cfg.Notification.SMSAPIURL != "") &&
+		len([]byte(strings.TrimSpace(cfg.Notification.PayloadEncryptionKey))) != 32 {
+		return errors.New("NOTIFICATION_PAYLOAD_ENCRYPTION_KEY must be exactly 32 bytes when an email or SMS sender is configured")
+	}
 	if strings.TrimSpace(cfg.Notification.SMTPHost) == "" {
 		if strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
 			return errors.New("SMTP_HOST is required in production for account verification")

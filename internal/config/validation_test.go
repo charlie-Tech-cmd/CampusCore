@@ -35,11 +35,12 @@ func validConfigForValidationTests() *Config {
 			Audience:           "CampusCore",
 		},
 		Notification: NotificationConfig{
-			WorkerPoolSize:  2,
-			QueueSize:       10,
-			MaxRetries:      3,
-			RetryDelay:      5 * time.Second,
-			ShutdownTimeout: 30 * time.Second,
+			WorkerPoolSize:       2,
+			QueueSize:            10,
+			MaxRetries:           3,
+			RetryDelay:           5 * time.Second,
+			ShutdownTimeout:      30 * time.Second,
+			PayloadEncryptionKey: "12345678901234567890123456789012",
 		},
 		Tenant: TenantConfig{
 			BaseDomain:  "localhost",

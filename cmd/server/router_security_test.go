@@ -31,6 +31,7 @@ func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
 		nil,
 		nil,
 		nil,
+		nil,
 	)
 	return router, sessionManager
 }
@@ -52,6 +53,9 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 		{name: "student cannot read lecturer attendance", path: "/api/v1/attendance/lecturer", role: "student"},
 		{name: "student cannot list admission applications", path: "/admission", role: "student"},
 		{name: "student cannot read an admission application", path: "/admission/application?application_no=APP-1", role: "student"},
+		{name: "student cannot change notification channels", path: "/api/v1/notifications/settings/channels", role: "student"},
+		{name: "student cannot change notification templates", path: "/api/v1/notifications/settings/templates", role: "student"},
+		{name: "student cannot manage notification dead letters", path: "/api/v1/notifications/settings/dead-letter", role: "student"},
 	}
 
 	for _, tt := range tests {

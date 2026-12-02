@@ -16,6 +16,7 @@ func registerRoutes(
 	dashboardHandler *api.DashboardHandler,
 	lecturerHandler *api.LecturerHandler,
 	paymentHandler *api.PaymentHandler,
+	notificationHandler *api.NotificationHandler,
 	departmentHandler *api.DepartmentHandler,
 	facultyHandler *api.FacultyHandler,
 	registrationHandler *api.RegistrationHandler,
@@ -419,6 +420,43 @@ func registerRoutes(
 		authMiddleware.Authenticate(
 			authMiddleware.RequireRole("admin", "bursar")(
 				http.HandlerFunc(paymentHandler.Refund),
+			),
+		),
+	)
+
+	mux.Handle(
+		"GET /api/v1/notifications",
+		authMiddleware.Authenticate(http.HandlerFunc(notificationHandler.List)),
+	)
+	mux.Handle(
+		"POST /api/v1/notifications/read",
+		authMiddleware.Authenticate(http.HandlerFunc(notificationHandler.MarkAsRead)),
+	)
+	mux.Handle(
+		"POST /api/v1/notifications/read-all",
+		authMiddleware.Authenticate(http.HandlerFunc(notificationHandler.MarkAllAsRead)),
+	)
+	mux.Handle(
+		"/api/v1/notifications/settings/channels",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(notificationHandler.Channels),
+			),
+		),
+	)
+	mux.Handle(
+		"/api/v1/notifications/settings/templates",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(notificationHandler.Templates),
+			),
+		),
+	)
+	mux.Handle(
+		"/api/v1/notifications/settings/dead-letter",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(notificationHandler.DeadLetters),
 			),
 		),
 	)

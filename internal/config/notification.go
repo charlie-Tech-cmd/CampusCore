@@ -26,12 +26,16 @@ type NotificationConfig struct {
 	// graceful shutdown.
 	ShutdownTimeout time.Duration
 
-	SMTPHost      string
-	SMTPPort      int
-	SMTPUsername  string
-	SMTPPassword  string
-	SMTPFrom      string
-	PublicBaseURL string
+	SMTPHost             string
+	SMTPPort             int
+	SMTPUsername         string
+	SMTPPassword         string
+	SMTPFrom             string
+	PublicBaseURL        string
+	SMSAPIURL            string
+	SMSAPIToken          string
+	SMSSenderID          string
+	PayloadEncryptionKey string
 }
 
 // loadNotificationConfig loads notification worker configuration from the environment.
@@ -45,11 +49,15 @@ func loadNotificationConfig() NotificationConfig {
 			"NOTIFICATION_SHUTDOWN_TIMEOUT",
 			"30s",
 		),
-		SMTPHost:      getEnv("SMTP_HOST", ""),
-		SMTPPort:      getEnvAsInt("SMTP_PORT", 587),
-		SMTPUsername:  getEnv("SMTP_USERNAME", ""),
-		SMTPPassword:  getEnv("SMTP_PASSWORD", ""),
-		SMTPFrom:      getEnv("SMTP_FROM", ""),
-		PublicBaseURL: getEnv("PUBLIC_BASE_URL", ""),
+		SMTPHost:             getEnv("SMTP_HOST", ""),
+		SMTPPort:             getEnvAsInt("SMTP_PORT", 587),
+		SMTPUsername:         getEnv("SMTP_USERNAME", ""),
+		SMTPPassword:         getEnv("SMTP_PASSWORD", ""),
+		SMTPFrom:             getEnv("SMTP_FROM", ""),
+		PublicBaseURL:        getEnv("PUBLIC_BASE_URL", ""),
+		SMSAPIURL:            getEnv("SMS_API_URL", ""),
+		SMSAPIToken:          getEnv("SMS_API_TOKEN", ""),
+		SMSSenderID:          getEnv("SMS_SENDER_ID", ""),
+		PayloadEncryptionKey: getEnv("NOTIFICATION_PAYLOAD_ENCRYPTION_KEY", ""),
 	}
 }

@@ -22,12 +22,11 @@ func newServer(
 	authCfg config.AuthConfig,
 	tenantCfg config.TenantConfig,
 	paymentCfg config.PaymentConfig,
+	notificationCfg config.NotificationConfig,
 	emailSender notification.EmailSender,
 	publicBaseURL string,
 	environment string,
-) (*http.Server, *notification.Worker) {
-	worker := notification.NewWorker(100)
-	worker.Start()
+) (*http.Server, *notification.Worker, error) {
 
 	// Authentication.
 	sessionManager := auth.NewSessionManager()
@@ -44,7 +43,42 @@ func newServer(
 	courseRepo := repository.NewPostgresCourseRepository(db)
 	resultRepo := repository.NewPostgresResultRepository(db)
 	attendanceRepo := repository.NewPostgresAttendanceRepository(db)
-	notificationRepo := repository.NewPostgresNotificationRepository(db)
+	var notificationCipher notification.PayloadCipher
+	if len([]byte(notificationCfg.PayloadEncryptionKey)) == 32 {
+		cipher, err := notification.NewAESGCMCipher([]byte(notificationCfg.PayloadEncryptionKey))
+		if err != nil {
+			return nil, nil, err
+		}
+		notificationCipher = cipher
+	}
+	notificationRepo := repository.NewPostgresNotificationRepository(db, notificationCipher)
+	notificationSenders := make(map[notification.Channel]notification.Sender)
+	if emailSender != nil {
+		notificationSenders[notification.ChannelEmail] = emailSender
+	}
+	if notificationCfg.SMSAPIURL != "" {
+		smsSender, err := notification.NewHTTPSMSSender(
+			notificationCfg.SMSAPIURL,
+			notificationCfg.SMSAPIToken,
+			notificationCfg.SMSSenderID,
+			nil,
+		)
+		if err != nil {
+			return nil, nil, err
+		}
+		notificationSenders[notification.ChannelSMS] = smsSender
+	}
+	worker := notification.NewWorker(notificationCfg.QueueSize)
+	if err := worker.Configure(
+		notificationRepo,
+		notificationSenders,
+		notificationCipher,
+		notificationCfg.WorkerPoolSize,
+		notificationCfg.RetryDelay,
+	); err != nil {
+		return nil, nil, err
+	}
+	worker.Start()
 	admissionRepo := repository.NewPostgresAdmissionRepository(db)
 	billingRepo := repository.NewPostgresBillingRepository(db)
 	paymentGatewayRepo := repository.NewPostgresPaymentGatewayRepository(db)
@@ -57,7 +91,13 @@ func newServer(
 	notificationService := services.NewNotificationService(
 		notificationRepo,
 		worker,
+		notificationCfg.MaxRetries,
 	)
+	availableChannels := make([]string, 0, len(notificationSenders))
+	for channel := range notificationSenders {
+		availableChannels = append(availableChannels, string(channel))
+	}
+	notificationService.SetAvailableChannels(availableChannels...)
 
 	// Services.
 	academicService := services.NewAcademicService(db)
@@ -112,8 +152,10 @@ func newServer(
 	admissionService := services.NewAdmissionService(
 		admissionRepo,
 		services.AdmissionOptions{
-			EmailSender:   emailSender,
-			PublicBaseURL: publicBaseURL,
+			EmailSender:     emailSender,
+			EmailQueue:      notificationRepo,
+			MaxEmailRetries: notificationCfg.MaxRetries,
+			PublicBaseURL:   publicBaseURL,
 		},
 	)
 	reportService := services.NewReportService(reportRepo)
@@ -144,6 +186,7 @@ func newServer(
 		paymentService,
 		paymentGatewayService,
 	)
+	notificationHandler := api.NewNotificationHandler(notificationService)
 
 	departmentHandler := api.NewDepartmentHandler(
 		departmentService,
@@ -199,6 +242,7 @@ func newServer(
 		dashboardHandler,
 		lecturerHandler,
 		paymentHandler,
+		notificationHandler,
 		departmentHandler,
 		facultyHandler,
 		registrationHandler,
@@ -275,5 +319,5 @@ func newServer(
 		IdleTimeout:  cfg.IdleTimeout,
 	}
 
-	return server, worker
+	return server, worker, nil
 }

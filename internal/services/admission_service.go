@@ -25,23 +25,41 @@ const (
 )
 
 type AdmissionOptions struct {
-	EmailSender   notification.EmailSender
-	PublicBaseURL string
+	EmailSender     notification.EmailSender
+	EmailQueue      notification.EmailQueue
+	MaxEmailRetries int
+	PublicBaseURL   string
 }
 
 type AdmissionService struct {
 	repo          models.AdmissionRepository
 	emailSender   notification.EmailSender
+	emailQueue    notification.EmailQueue
+	emailAttempts int
 	publicBaseURL string
 }
 
 func NewAdmissionService(repo models.AdmissionRepository, options ...AdmissionOptions) *AdmissionService {
-	service := &AdmissionService{repo: repo}
+	service := &AdmissionService{repo: repo, emailAttempts: 4}
 	if len(options) > 0 {
 		service.emailSender = options[0].EmailSender
+		service.emailQueue = options[0].EmailQueue
+		if options[0].MaxEmailRetries > 0 {
+			service.emailAttempts = options[0].MaxEmailRetries + 1
+		}
 		service.publicBaseURL = strings.TrimRight(options[0].PublicBaseURL, "/")
 	}
 	return service
+}
+
+func (s *AdmissionService) sendEmail(ctx context.Context, institutionID int64, to, subject, body string) error {
+	if s.emailQueue != nil {
+		return s.emailQueue.EnqueueEmail(institutionID, to, subject, body, s.emailAttempts)
+	}
+	if s.emailSender == nil {
+		return errors.New("email delivery is unavailable")
+	}
+	return s.emailSender.Send(ctx, to, subject, body)
 }
 
 func (s *AdmissionService) SubmitApplication(
@@ -189,7 +207,7 @@ func (s *AdmissionService) IssueOffer(
 	institutionID int64,
 	applicationNo, actorID, note string,
 ) error {
-	if s.emailSender == nil || s.publicBaseURL == "" {
+	if (s.emailSender == nil && s.emailQueue == nil) || s.publicBaseURL == "" {
 		return fmt.Errorf("offer delivery is unavailable: SMTP and PUBLIC_BASE_URL must be configured")
 	}
 	if strings.TrimSpace(actorID) == "" {
@@ -215,8 +233,9 @@ func (s *AdmissionService) IssueOffer(
 		return err
 	}
 	link := s.publicBaseURL + "/admission/offer/accept?token=" + url.QueryEscape(token)
-	return s.emailSender.Send(
+	return s.sendEmail(
 		ctx,
+		institutionID,
 		application.Email,
 		"CampusCore admission offer",
 		fmt.Sprintf("Your admission offer is ready. Accept it using this secure link before %s:\n%s", expiresAt.Format(time.RFC1123), link),
@@ -228,7 +247,7 @@ func (s *AdmissionService) ResendActivation(
 	institutionID int64,
 	applicationNo, actorID, note string,
 ) error {
-	if s.emailSender == nil || s.publicBaseURL == "" {
+	if (s.emailSender == nil && s.emailQueue == nil) || s.publicBaseURL == "" {
 		return errors.New("account activation email is unavailable: SMTP and PUBLIC_BASE_URL must be configured")
 	}
 	if strings.TrimSpace(actorID) == "" || strings.TrimSpace(applicationNo) == "" {
@@ -251,8 +270,9 @@ func (s *AdmissionService) ResendActivation(
 		return err
 	}
 	link := s.publicBaseURL + "/admission/account/activate?token=" + url.QueryEscape(token)
-	return s.emailSender.Send(
+	return s.sendEmail(
 		ctx,
+		institutionID,
 		email,
 		"Activate your CampusCore student account",
 		fmt.Sprintf("Set your account password using this one-time link within 24 hours:\n%s", link),
@@ -263,7 +283,7 @@ func (s *AdmissionService) AcceptOffer(ctx context.Context, institutionID int64,
 	if institutionID <= 0 || strings.TrimSpace(token) == "" {
 		return "", fmt.Errorf("%w: institution and offer token are required", models.ErrInvalidAdmission)
 	}
-	if s.emailSender == nil || s.publicBaseURL == "" {
+	if (s.emailSender == nil && s.emailQueue == nil) || s.publicBaseURL == "" {
 		return "", errors.New("account activation email is unavailable: SMTP and PUBLIC_BASE_URL must be configured")
 	}
 	idBytes := make([]byte, 12)
@@ -303,8 +323,9 @@ func (s *AdmissionService) AcceptOffer(ctx context.Context, institutionID int64,
 		return models.AdmissionEnrolled, nil
 	}
 	link := s.publicBaseURL + "/admission/account/activate?token=" + url.QueryEscape(activationToken)
-	if err := s.emailSender.Send(
+	if err := s.sendEmail(
 		ctx,
+		institutionID,
 		email,
 		"Activate your CampusCore student account",
 		fmt.Sprintf("Set your account password using this one-time link within 24 hours:\n%s", link),

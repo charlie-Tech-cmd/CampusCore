@@ -45,16 +45,20 @@ func main() {
 		}
 	}
 
-	server, worker := newServer(
+	server, worker, err := newServer(
 		dbContainer.Pool,
 		cfg.Server,
 		cfg.Auth,
 		cfg.Tenant,
 		cfg.Payment,
+		cfg.Notification,
 		emailSender,
 		cfg.Notification.PublicBaseURL,
 		cfg.Environment,
 	)
+	if err != nil {
+		log.Fatalf("failed to configure application services: %v", err)
+	}
 
 	// Stop the worker with a bounded deadline before closing the database.
 	defer func() {
