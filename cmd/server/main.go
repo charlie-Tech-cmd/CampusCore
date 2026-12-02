@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 
 	"campuscore/internal/config"
 	dbmigrate "campuscore/internal/database/migrate"
@@ -10,13 +11,13 @@ import (
 )
 
 func main() {
-	log.Println("Starting CampusCore...")
-
 	// Load and validate application configuration.
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("failed to load configuration: %v", err)
 	}
+	configureLogging(cfg.Environment)
+	slog.Info("starting CampusCore", "environment", cfg.Environment)
 
 	// Connect to PostgreSQL.
 	dbContainer, err := ConnectPostgres(cfg.Database)
@@ -62,7 +63,7 @@ func main() {
 
 	// Stop the worker with a bounded deadline before closing the database.
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.Notification.ShutdownTimeout)
 		defer cancel()
 		worker.Stop(ctx)
 	}()
@@ -71,5 +72,5 @@ func main() {
 	serverErrors := startServer(server, cfg.Server.TLSCertFile, cfg.Server.TLSKeyFile)
 
 	// Wait until a shutdown signal or an unexpected server error occurs.
-	waitForShutdown(server, serverErrors)
+	waitForShutdown(server, serverErrors, cfg.Server.ShutdownTimeout)
 }

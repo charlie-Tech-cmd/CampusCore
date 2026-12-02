@@ -3,6 +3,7 @@ package migrate
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
@@ -23,11 +24,11 @@ func Run(databaseURL string) error {
 		srcErr, dbErr := m.Close()
 
 		if srcErr != nil {
-			fmt.Printf("migration source close error: %v\n", srcErr)
+			slog.Error("migration source close failed", "error", srcErr)
 		}
 
 		if dbErr != nil {
-			fmt.Printf("migration database close error: %v\n", dbErr)
+			slog.Error("migration database close failed", "error", dbErr)
 		}
 	}()
 

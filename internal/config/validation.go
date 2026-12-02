@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -86,6 +87,10 @@ func Validate(cfg *Config) error {
 	if cfg.Database.Port == "" {
 		return errors.New("database port cannot be empty")
 	}
+	databasePort, err := strconv.Atoi(cfg.Database.Port)
+	if err != nil || databasePort < 1 || databasePort > 65535 {
+		return errors.New("database port must be between 1 and 65535")
+	}
 
 	if cfg.Database.User == "" {
 		return errors.New("database user cannot be empty")
@@ -109,6 +114,19 @@ func Validate(cfg *Config) error {
 
 	if cfg.Database.MaxIdleConns <= 0 {
 		return errors.New("database max idle connections must be greater than zero")
+	}
+	if cfg.Database.MaxIdleConns > cfg.Database.MaxOpenConns {
+		return errors.New("database max idle connections cannot exceed max open connections")
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
+		if strings.TrimSpace(cfg.Database.Password) == "" || cfg.Database.Password == "postgres" {
+			return errors.New("a non-default DB_PASSWORD is required in production")
+		}
+		switch strings.ToLower(strings.TrimSpace(cfg.Database.SSLMode)) {
+		case "require", "verify-ca", "verify-full":
+		default:
+			return errors.New("DB_SSLMODE must require TLS in production")
+		}
 	}
 
 	// ------------------------------------------------------------------

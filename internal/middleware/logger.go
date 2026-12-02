@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -34,12 +34,12 @@ func Logger(next http.Handler) http.Handler {
 		// Calculate total time taken to process the query execution pipeline
 		duration := time.Since(startTime)
 
-		log.Printf("📥 [%s] %s %s | Status: %d | Execution Time: %v",
-			r.RemoteAddr,
-			r.Method,
-			r.URL.Path,
-			interceptor.statusCode,
-			duration,
+		slog.Info("http request completed",
+			"remote_addr", r.RemoteAddr,
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", interceptor.statusCode,
+			"duration_ms", duration.Milliseconds(),
 		)
 	})
 }

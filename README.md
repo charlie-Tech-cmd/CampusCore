@@ -50,7 +50,7 @@ CampusCore is a modular School Management System (SMS) backend built with Go for
 
 | Category | Technology |
 |----------|------------|
-| Language | Go 1.22+ |
+| Language | Go 1.24+ |
 | Database | PostgreSQL |
 | API | REST |
 | Authentication | JWT |
@@ -171,7 +171,7 @@ CampusCore/
 
 ### Prerequisites
 
-- Go 1.22 or later
+- Go 1.24 or later
 - PostgreSQL
 - Docker (optional)
 
@@ -183,31 +183,33 @@ cd CampusCore
 go mod download
 ```
 
-### Configure Environment
+### Configure and run locally
 
-Create a `.env` file in the project root.
+Copy the development environment template. It contains local-only credentials;
+replace them before using any shared or deployed environment.
 
-```env
-PORT=8080
-DB_SOURCE=postgresql://username:password@localhost:5432/campuscore?sslmode=disable
-JWT_SECRET=your_super_secret_key
-SMTP_HOST=smtp.example.edu
-SMTP_PORT=587
-SMTP_USERNAME=mailer
-SMTP_PASSWORD=replace-with-secret
-SMTP_FROM=admissions@example.edu
-PUBLIC_BASE_URL=https://campus.example.edu
-PAYMENT_CREDENTIAL_ENCRYPTION_KEY=replace-with-a-32-byte-secret
-NOTIFICATION_PAYLOAD_ENCRYPTION_KEY=replace-with-a-different-32-byte-secret
-# Optional SMS HTTP gateway (HTTPS; JSON body: to, message, sender_id)
-SMS_API_URL=
-SMS_API_TOKEN=
-SMS_SENDER_ID=
+```powershell
+Copy-Item .env.example .env
+# Optional: start a local PostgreSQL instance with Docker Compose.
+docker compose up -d postgres
+# Start the API after PostgreSQL is available.
+go run ./cmd/server
 ```
 
-`PAYMENT_CREDENTIAL_ENCRYPTION_KEY` must be exactly 32 bytes and must be
-kept outside source control. It encrypts institution payment credentials at
-rest.
+On macOS/Linux, use `cp .env.example .env` for the first command. Docker is
+optional; the application can use any PostgreSQL instance configured through
+the `DB_*` environment variables. The server applies pending migrations at
+startup.
+
+Operational endpoints are `GET /health` (process liveness), `GET /readyz`
+(database readiness), and `GET /metrics` (Prometheus format). See
+[docs/operations.md](./docs/operations.md) for staging/production configuration,
+monitoring, backups, restoration, and rollback guidance.
+
+`PAYMENT_CREDENTIAL_ENCRYPTION_KEY` and
+`NOTIFICATION_PAYLOAD_ENCRYPTION_KEY` must each be exactly 32 bytes when their
+respective production integrations are configured. Keep them in the deployment
+platform's secret manager, not in source control.
 
 ### Provider-agnostic payments
 

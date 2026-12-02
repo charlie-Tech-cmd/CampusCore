@@ -35,7 +35,8 @@ func NewTenantMiddleware(
 
 func (m *TenantMiddleware) Resolve(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" || r.URL.Path == "/health" {
+		if r.URL.Path == "/" || r.URL.Path == "/health" ||
+			r.URL.Path == "/readyz" || r.URL.Path == "/metrics" {
 			next.ServeHTTP(w, r)
 			return
 		}

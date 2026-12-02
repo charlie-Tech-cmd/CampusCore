@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"campuscore/internal/config"
 
@@ -18,24 +18,14 @@ type DBContainer struct {
 
 // ConnectPostgres creates and validates the PostgreSQL connection pool.
 func ConnectPostgres(cfg config.DatabaseConfig) (*DBContainer, error) {
-	connStr := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		cfg.Host,
-		cfg.Port,
-		cfg.User,
-		cfg.Password,
-		cfg.Name,
-		cfg.SSLMode,
+	slog.Info(
+		"connecting to PostgreSQL",
+		"host", cfg.Host,
+		"port", cfg.Port,
+		"database", cfg.Name,
+		"sslmode", cfg.SSLMode,
 	)
-
-	log.Printf(
-		"Connecting to PostgreSQL (host=%s port=%s database=%s sslmode=%s)",
-		cfg.Host,
-		cfg.Port,
-		cfg.Name,
-		cfg.SSLMode,
-	)
-	pool, err := sql.Open("postgres", connStr)
+	pool, err := sql.Open("postgres", cfg.ConnectionString())
 	if err != nil {
 		return nil, fmt.Errorf("opening database connection: %w", err)
 	}
@@ -52,7 +42,7 @@ func ConnectPostgres(cfg config.DatabaseConfig) (*DBContainer, error) {
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
 
-	log.Println("Database connected.")
+	slog.Info("database connected")
 
 	return &DBContainer{
 		Pool: pool,

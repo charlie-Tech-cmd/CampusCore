@@ -79,6 +79,7 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				cfg.Server.TLSKeyFile = "server.key"
 				cfg.Auth.CookieSecure = true
 				cfg.Tenant.BaseDomain = "campuscore.edu"
+				cfg.Database.SSLMode = "verify-full"
 				cfg.Notification.SMTPHost = "smtp.campuscore.edu"
 				cfg.Notification.SMTPPort = 587
 				cfg.Notification.SMTPUsername = "mailer"
@@ -102,6 +103,51 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				}
 				return
 			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErrText) {
+				t.Fatalf("Validate() error = %v, want it to contain %q", err, tt.wantErrText)
+			}
+		})
+	}
+}
+
+func TestValidateProductionRequiresSecureDatabaseSettings(t *testing.T) {
+	tests := []struct {
+		name        string
+		configure   func(*Config)
+		wantErrText string
+	}{
+		{
+			name: "default database password",
+			configure: func(cfg *Config) {
+				cfg.Database.Password = "postgres"
+				cfg.Database.SSLMode = "verify-full"
+			},
+			wantErrText: "a non-default DB_PASSWORD is required in production",
+		},
+		{
+			name: "database TLS disabled",
+			configure: func(cfg *Config) {
+				cfg.Database.SSLMode = "disable"
+			},
+			wantErrText: "DB_SSLMODE must require TLS in production",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfigForValidationTests()
+			cfg.Environment = "production"
+			cfg.Server.TLSCertFile = "server.crt"
+			cfg.Server.TLSKeyFile = "server.key"
+			cfg.Auth.CookieSecure = true
+			cfg.Tenant.BaseDomain = "campuscore.edu"
+			cfg.Notification.SMTPHost = "smtp.campuscore.edu"
+			cfg.Notification.SMTPPort = 587
+			cfg.Notification.SMTPFrom = "admissions@campuscore.edu"
+			cfg.Notification.PublicBaseURL = "https://campuscore.edu"
+			tt.configure(cfg)
+
+			err := Validate(cfg)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErrText) {
 				t.Fatalf("Validate() error = %v, want it to contain %q", err, tt.wantErrText)
 			}
@@ -138,6 +184,7 @@ func TestValidateSMTPConfigurationRequiresCompleteSecureSettings(t *testing.T) {
 	cfg.Server.TLSKeyFile = "server.key"
 	cfg.Auth.CookieSecure = true
 	cfg.Tenant.BaseDomain = "campuscore.edu"
+	cfg.Database.SSLMode = "verify-full"
 	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), "PUBLIC_BASE_URL must use HTTPS") {
 		t.Fatalf("expected insecure public URL to be rejected, got %v", err)
 	}

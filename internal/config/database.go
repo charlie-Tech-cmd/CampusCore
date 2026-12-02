@@ -1,7 +1,10 @@
 package config
 
 import (
-	"fmt"
+	"math"
+	"net"
+	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -45,26 +48,26 @@ func loadDatabaseConfig() DatabaseConfig {
 
 // ConnectionString returns the PostgreSQL DSN.
 func (c DatabaseConfig) ConnectionString() string {
-	return fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
-		c.Host,
-		c.Port,
-		c.User,
-		c.Password,
-		c.Name,
-		c.SSLMode,
-	)
+	connectionURL := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(c.User, c.Password),
+		Host:   net.JoinHostPort(c.Host, c.Port),
+		Path:   "/" + c.Name,
+	}
+	query := connectionURL.Query()
+	query.Set("sslmode", c.SSLMode)
+	if c.ConnectTimeout > 0 {
+		seconds := int(math.Ceil(c.ConnectTimeout.Seconds()))
+		if seconds < 1 {
+			seconds = 1
+		}
+		query.Set("connect_timeout", strconv.Itoa(seconds))
+	}
+	connectionURL.RawQuery = query.Encode()
+	return connectionURL.String()
 }
 
 // MigrationURL returns the PostgreSQL URL required by golang-migrate.
 func (c DatabaseConfig) MigrationURL() string {
-	return fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=%s",
-		c.User,
-		c.Password,
-		c.Host,
-		c.Port,
-		c.Name,
-		c.SSLMode,
-	)
+	return c.ConnectionString()
 }

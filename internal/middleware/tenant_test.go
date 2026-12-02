@@ -133,3 +133,34 @@ func TestTenantMiddlewareUsesDefaultTenantOnDevelopmentApex(t *testing.T) {
 		t.Fatalf("expected configured default slug, got %q", lookup.slug)
 	}
 }
+
+func TestTenantMiddlewareLeavesOperationalEndpointsUnscoped(t *testing.T) {
+	lookup := &tenantLookupStub{id: 42}
+	middleware := NewTenantMiddleware(
+		lookup,
+		"campuscore.test",
+		"campuscore-demo-university",
+		"production",
+	)
+
+	for _, path := range []string{"/health", "/readyz", "/metrics"} {
+		t.Run(path, func(t *testing.T) {
+			handler := middleware.Resolve(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			request.Host = "campuscore.test"
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if response.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusNoContent)
+			}
+		})
+	}
+
+	if lookup.calls != 0 {
+		t.Fatalf("operational endpoints made %d tenant lookups, want 0", lookup.calls)
+	}
+}

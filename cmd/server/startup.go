@@ -2,9 +2,21 @@ package main
 
 import (
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 )
+
+func configureLogging(environment string) {
+	var handler slog.Handler
+	if strings.EqualFold(environment, "production") {
+		handler = slog.NewJSONHandler(os.Stdout, nil)
+	} else {
+		handler = slog.NewTextHandler(os.Stdout, nil)
+	}
+	slog.SetDefault(slog.New(handler))
+}
 
 // startServer starts the HTTP server and reports unexpected listener errors.
 func startServer(server *http.Server, tlsCertFile, tlsKeyFile string) <-chan error {
@@ -15,7 +27,7 @@ func startServer(server *http.Server, tlsCertFile, tlsKeyFile string) <-chan err
 			serverErrors <- errors.New("both TLS certificate and key files must be configured")
 			return
 		}
-		log.Printf("Server listening on %s", server.Addr)
+		slog.Info("HTTP server listening", "address", server.Addr)
 		var err error
 		if tlsCertFile != "" {
 			err = server.ListenAndServeTLS(tlsCertFile, tlsKeyFile)

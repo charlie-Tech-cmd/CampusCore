@@ -100,3 +100,14 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build application image
+        run: docker build --tag campuscore:ci .

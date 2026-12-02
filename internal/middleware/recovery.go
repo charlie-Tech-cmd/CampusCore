@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"runtime/debug"
 )
@@ -13,8 +13,7 @@ func Recovery(next http.Handler) http.Handler {
 		defer func() {
 			if err := recover(); err != nil {
 				// 1. Log the panic details along with the full cryptographic execution stack trace
-				log.Printf("🚨 [CRITICAL PANIC RECOVERY] Internal Server Anomaly Encountered: %v", err)
-				log.Printf("📚 [STACK TRACE]:\n%s", debug.Stack())
+				slog.Error("recovered HTTP handler panic", "panic", err, "stack", string(debug.Stack()))
 
 				// 2. Safely respond to the client with an Internal Server Error code
 				w.Header().Set("Content-Type", "application/json")

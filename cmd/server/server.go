@@ -10,6 +10,7 @@ import (
 	"campuscore/internal/governance"
 	"campuscore/internal/middleware"
 	"campuscore/internal/notification"
+	"campuscore/internal/observability"
 	"campuscore/internal/payments"
 	"campuscore/internal/repository"
 	"campuscore/internal/services"
@@ -254,6 +255,9 @@ func newServer(
 		userHandler,
 		reportHandler,
 	)
+	metrics := observability.NewHTTPMetrics()
+	mux.Handle("GET /readyz", readinessHandler(db))
+	mux.Handle("GET /metrics", metrics.Handler())
 	tenantMiddleware := middleware.NewTenantMiddleware(
 		institutionRepo,
 		tenantCfg.BaseDomain,
@@ -313,7 +317,7 @@ func newServer(
 
 	server := &http.Server{
 		Addr:         cfg.Host + ":" + cfg.Port,
-		Handler:      middleware.Recovery(middleware.Logger(tenantMiddleware.Resolve(mux))),
+		Handler:      middleware.Logger(metrics.Middleware(middleware.Recovery(tenantMiddleware.Resolve(mux)))),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,

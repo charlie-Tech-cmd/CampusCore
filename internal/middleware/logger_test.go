@@ -2,7 +2,7 @@ package middleware
 
 import (
 	"bytes"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,11 +11,9 @@ import (
 
 func TestLogger(t *testing.T) {
 	var buf bytes.Buffer
-
-	// Capture log output.
-	originalOutput := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(originalOutput)
+	originalLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(originalLogger)
 
 	handler := Logger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
@@ -38,7 +36,7 @@ func TestLogger(t *testing.T) {
 	expected := []string{
 		"GET",
 		"/students",
-		"Status: 201",
+		"status=201",
 		"127.0.0.1:12345",
 	}
 

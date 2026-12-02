@@ -12,11 +12,9 @@ import (
 	"time"
 )
 
-const shutdownTimeout = 5 * time.Second
-
 // waitForShutdown waits for an operating-system signal or an unexpected
 // server error, then shuts down the HTTP server.
-func waitForShutdown(server *http.Server, serverErrors <-chan error) {
+func waitForShutdown(server *http.Server, serverErrors <-chan error, timeout time.Duration) {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(stop)
@@ -28,7 +26,7 @@ func waitForShutdown(server *http.Server, serverErrors <-chan error) {
 		log.Printf("HTTP server stopped unexpectedly: %v", err)
 	}
 
-	if err := shutdownServer(server, shutdownTimeout); err != nil {
+	if err := shutdownServer(server, timeout); err != nil {
 		log.Printf("HTTP server shutdown: %v", err)
 	}
 
