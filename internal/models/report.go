@@ -13,9 +13,9 @@ type DashboardSummary struct {
 }
 
 type ReportRepository interface {
-	GetDashboardSummary() (*DashboardSummary, error)
+	GetDashboardSummary(institutionID int64) (*DashboardSummary, error)
 
-	GetAdmissionReport() (*AdmissionReport, error)
+	GetAdmissionReport(institutionID int64) (*AdmissionReport, error)
 }
 
 type AdmissionReport struct {

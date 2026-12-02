@@ -12,7 +12,8 @@ const (
 )
 
 type Invoice struct {
-	ID int `json:"id"`
+	ID            int   `json:"id"`
+	InstitutionID int64 `json:"-"`
 
 	InvoiceNumber string `json:"invoice_number"`
 
@@ -41,10 +42,12 @@ type BillingRepository interface {
 	) error
 
 	FindInvoiceByID(
+		institutionID int64,
 		id int,
 	) (*Invoice, error)
 
 	FindOwnerInvoices(
+		institutionID int64,
 		ownerID string,
 		ownerType string,
 	) ([]Invoice, error)
@@ -54,19 +57,23 @@ type BillingRepository interface {
 	) error
 
 	MarkInvoicePaid(
+		institutionID int64,
 		id int,
 	) error
 
 	FindInvoiceByNumber(
+		institutionID int64,
 		invoiceNumber string,
 	) (*Invoice, error)
 
 	FindInvoicesByOwner(
+		institutionID int64,
 		ownerID string,
 		ownerType string,
 	) ([]Invoice, error)
 
 	FindOutstandingInvoices(
+		institutionID int64,
 		ownerID string,
 		ownerType string,
 	) ([]Invoice, error)

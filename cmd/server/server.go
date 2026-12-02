@@ -15,7 +15,7 @@ import (
 )
 
 // Background worker.
-func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (*http.Server, *notification.Worker) {
+func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig, tenantCfg config.TenantConfig, environment string) (*http.Server, *notification.Worker) {
 	worker := notification.NewWorker(100)
 	worker.Start()
 
@@ -25,6 +25,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (
 
 	// Repositories.
 	userRepo := repository.NewPostgresUserRepository(db)
+	institutionRepo := repository.NewPostgresInstitutionRepository(db)
 	govRepo := repository.NewPostgresGovernanceRepository(db)
 	finRepo := repository.NewPostgresFinancialRepository(db)
 	departmentRepo := repository.NewPostgresDepartmentRepository(db)
@@ -176,6 +177,13 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (
 		admissionHandler,
 		transcriptHandler,
 		userHandler,
+		reportHandler,
+	)
+	tenantMiddleware := middleware.NewTenantMiddleware(
+		institutionRepo,
+		tenantCfg.BaseDomain,
+		tenantCfg.DefaultSlug,
+		environment,
 	)
 
 	mux.HandleFunc(
@@ -201,11 +209,6 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (
 	mux.HandleFunc(
 		"POST /admission/reject",
 		admissionHandler.RejectApplication,
-	)
-
-	mux.HandleFunc(
-		"/POST/reports/dashboard",
-		reportHandler.DashboardSummary,
 	)
 
 	mux.Handle(
@@ -260,7 +263,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (
 
 	server := &http.Server{
 		Addr:         cfg.Host + ":" + cfg.Port,
-		Handler:      middleware.Recovery(middleware.Logger(mux)),
+		Handler:      middleware.Recovery(middleware.Logger(tenantMiddleware.Resolve(mux))),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,

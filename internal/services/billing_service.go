@@ -24,6 +24,7 @@ func NewBillingService(
 
 // CreateInvoice creates a new invoice.
 func (s *BillingService) GenerateInvoice(
+	institutionID int64,
 	ownerID string,
 	ownerType string,
 	feeType string,
@@ -31,6 +32,9 @@ func (s *BillingService) GenerateInvoice(
 	amount float64,
 	dueDate time.Time,
 ) error {
+	if institutionID <= 0 {
+		return errors.New("institution ID is required")
+	}
 
 	ownerID = strings.TrimSpace(ownerID)
 	ownerType = strings.TrimSpace(strings.ToLower(ownerType))
@@ -57,6 +61,7 @@ func (s *BillingService) GenerateInvoice(
 
 	invoiceNumber := s.generateInvoiceNumber()
 	invoice := &models.Invoice{
+		InstitutionID: institutionID,
 		InvoiceNumber: invoiceNumber,
 
 		OwnerID:   ownerID,
@@ -83,8 +88,12 @@ func (s *BillingService) generateInvoiceNumber() string {
 }
 
 func (s *BillingService) GetInvoiceByNumber(
+	institutionID int64,
 	invoiceNumber string,
 ) (*models.Invoice, error) {
+	if institutionID <= 0 {
+		return nil, errors.New("institution ID is required")
+	}
 
 	invoiceNumber = strings.TrimSpace(invoiceNumber)
 
@@ -92,13 +101,17 @@ func (s *BillingService) GetInvoiceByNumber(
 		return nil, errors.New("invoice number is required")
 	}
 
-	return s.repo.FindInvoiceByNumber(invoiceNumber)
+	return s.repo.FindInvoiceByNumber(institutionID, invoiceNumber)
 }
 
 func (s *BillingService) GetOwnerInvoices(
+	institutionID int64,
 	ownerID string,
 	ownerType string,
 ) ([]models.Invoice, error) {
+	if institutionID <= 0 {
+		return nil, errors.New("institution ID is required")
+	}
 
 	ownerID = strings.TrimSpace(ownerID)
 	ownerType = strings.TrimSpace(strings.ToLower(ownerType))
@@ -112,15 +125,20 @@ func (s *BillingService) GetOwnerInvoices(
 	}
 
 	return s.repo.FindInvoicesByOwner(
+		institutionID,
 		ownerID,
 		ownerType,
 	)
 }
 
 func (s *BillingService) GetOutstandingInvoices(
+	institutionID int64,
 	ownerID string,
 	ownerType string,
 ) ([]models.Invoice, error) {
+	if institutionID <= 0 {
+		return nil, errors.New("institution ID is required")
+	}
 
 	ownerID = strings.TrimSpace(ownerID)
 	ownerType = strings.TrimSpace(strings.ToLower(ownerType))
@@ -134,6 +152,7 @@ func (s *BillingService) GetOutstandingInvoices(
 	}
 
 	return s.repo.FindOutstandingInvoices(
+		institutionID,
 		ownerID,
 		ownerType,
 	)

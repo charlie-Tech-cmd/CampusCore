@@ -10,6 +10,7 @@ import (
 
 type RegistrationService interface {
 	RegisterCourse(
+		institutionID int64,
 		studentID string,
 		courseCode string,
 		session string,
@@ -17,10 +18,12 @@ type RegistrationService interface {
 	) error
 
 	GetStudentCourses(
+		institutionID int64,
 		studentID string,
 	) ([]models.Enrollment, error)
 
 	DropCourse(
+		institutionID int64,
 		studentID string,
 		courseCode string,
 		session string,
@@ -71,6 +74,7 @@ func (h *RegistrationHandler) DropCourse(
 	}
 
 	err := h.service.DropCourse(
+		middleware.CurrentInstitutionID(r),
 		studentID,
 		courseCode,
 		session,
@@ -120,6 +124,7 @@ func (h *RegistrationHandler) RegisterCourse(w http.ResponseWriter, r *http.Requ
 	}
 
 	err := h.service.RegisterCourse(
+		middleware.CurrentInstitutionID(r),
 		studentID,
 		req.CourseCode,
 		req.Session,
@@ -155,7 +160,7 @@ func (h *RegistrationHandler) GetStudentCourses(
 		return
 	}
 
-	courses, err := h.service.GetStudentCourses(studentID)
+	courses, err := h.service.GetStudentCourses(middleware.CurrentInstitutionID(r), studentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

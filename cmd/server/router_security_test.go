@@ -7,6 +7,7 @@ import (
 
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
+	"campuscore/internal/tenant"
 )
 
 func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
@@ -14,6 +15,7 @@ func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
 	sessionManager := auth.NewSessionManager()
 	router := registerRoutes(
 		middleware.NewAuthGatekeeper(sessionManager),
+		nil,
 		nil,
 		nil,
 		nil,
@@ -52,11 +54,12 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			token, err := sessions.CreateSession("user-1", tt.role)
+			token, err := sessions.CreateSession("user-1", tt.role, 1)
 			if err != nil {
 				t.Fatalf("create test session: %v", err)
 			}
 			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			req = req.WithContext(tenant.WithInstitutionID(req.Context(), 1))
 			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
 			rec := httptest.NewRecorder()
 

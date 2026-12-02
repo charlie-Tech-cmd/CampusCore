@@ -5,17 +5,18 @@ import (
 	"net/http"
 	"strconv"
 
+	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 )
 
 // DepartmentManager defines the service methods required by the handler.
 type DepartmentManager interface {
 	CreateDepartment(*models.Department) error
-	GetDepartment(int) (*models.Department, error)
-	GetDepartmentByCode(string) (*models.Department, error)
-	ListDepartments() ([]models.Department, error)
+	GetDepartment(int64, int) (*models.Department, error)
+	GetDepartmentByCode(int64, string) (*models.Department, error)
+	ListDepartments(int64) ([]models.Department, error)
 	UpdateDepartment(*models.Department) error
-	DeleteDepartment(int) error
+	DeleteDepartment(int64, int) error
 }
 
 // DepartmentHandler handles department endpoints.
@@ -38,6 +39,7 @@ func (h *DepartmentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var department models.Department
+	department.InstitutionID = middleware.CurrentInstitutionID(r)
 	if err := json.NewDecoder(r.Body).Decode(&department); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
@@ -54,7 +56,7 @@ func (h *DepartmentHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 // List returns all departments.
 func (h *DepartmentHandler) List(w http.ResponseWriter, r *http.Request) {
-	departments, err := h.service.ListDepartments()
+	departments, err := h.service.ListDepartments(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -73,7 +75,7 @@ func (h *DepartmentHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	department, err := h.service.GetDepartment(id)
+	department, err := h.service.GetDepartment(middleware.CurrentInstitutionID(r), id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -90,6 +92,7 @@ func (h *DepartmentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var department models.Department
+	department.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&department); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -119,7 +122,7 @@ func (h *DepartmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.DeleteDepartment(id); err != nil {
+	if err := h.service.DeleteDepartment(middleware.CurrentInstitutionID(r), id); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

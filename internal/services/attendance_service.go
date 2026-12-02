@@ -25,6 +25,9 @@ func NewAttendanceService(
 func (s *AttendanceService) MarkAttendance(
 	record *models.Attendance,
 ) error {
+	if record == nil || record.InstitutionID <= 0 {
+		return errors.New("institution-scoped attendance record is required")
+	}
 
 	// Validate attendance status.
 	switch record.Status {
@@ -47,45 +50,52 @@ func (s *AttendanceService) MarkAttendance(
 
 // GetAttendance retrieves an attendance record by ID.
 func (s *AttendanceService) GetAttendance(
+	institutionID int64,
 	id int,
 ) (*models.Attendance, error) {
 
-	return s.attendance.FindByID(id)
+	return s.attendance.FindByID(institutionID, id)
 }
 
 // ListAttendance returns all attendance records.
-func (s *AttendanceService) ListAttendance() ([]models.Attendance, error) {
-	return s.attendance.GetAll()
+func (s *AttendanceService) ListAttendance(institutionID int64) ([]models.Attendance, error) {
+	return s.attendance.GetAll(institutionID)
 }
 
 // ListStudentAttendance returns attendance for one student.
 func (s *AttendanceService) ListStudentAttendance(
+	institutionID int64,
 	studentID string,
 ) ([]models.Attendance, error) {
 
-	return s.attendance.GetByStudent(studentID)
+	return s.attendance.GetByStudent(institutionID, studentID)
 }
 
 // ListCourseAttendance returns attendance for one course.
 func (s *AttendanceService) ListCourseAttendance(
+	institutionID int64,
 	courseCode string,
 ) ([]models.Attendance, error) {
 
-	return s.attendance.GetByCourse(courseCode)
+	return s.attendance.GetByCourse(institutionID, courseCode)
 }
 
 // ListLecturerAttendance returns attendance recorded by a lecturer.
 func (s *AttendanceService) ListLecturerAttendance(
+	institutionID int64,
 	lecturerID string,
 ) ([]models.Attendance, error) {
 
-	return s.attendance.GetByLecturer(lecturerID)
+	return s.attendance.GetByLecturer(institutionID, lecturerID)
 }
 
 // UpdateAttendance updates an attendance record.
 func (s *AttendanceService) UpdateAttendance(
 	record *models.Attendance,
 ) error {
+	if record == nil || record.InstitutionID <= 0 {
+		return errors.New("institution-scoped attendance record is required")
+	}
 
 	// Validate attendance status.
 	switch record.Status {
@@ -100,8 +110,9 @@ func (s *AttendanceService) UpdateAttendance(
 
 // DeleteAttendance removes an attendance record.
 func (s *AttendanceService) DeleteAttendance(
+	institutionID int64,
 	id int,
 ) error {
 
-	return s.attendance.Delete(id)
+	return s.attendance.Delete(institutionID, id)
 }

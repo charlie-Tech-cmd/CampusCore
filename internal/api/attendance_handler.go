@@ -39,6 +39,7 @@ func (h *AttendanceHandler) MarkAttendance(
 	}
 
 	var record models.Attendance
+	record.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -76,7 +77,8 @@ func (h *AttendanceHandler) GetAttendance(
 		return
 	}
 
-	record, err := h.service.GetAttendance(id)
+	institutionID := middleware.CurrentInstitutionID(r)
+	record, err := h.service.GetAttendance(institutionID, id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -134,7 +136,7 @@ func (h *AttendanceHandler) ListAttendance(
 		return
 	}
 
-	records, err := h.service.ListAttendance()
+	records, err := h.service.ListAttendance(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -183,7 +185,7 @@ func (h *AttendanceHandler) ListStudentAttendance(
 		return
 	}
 
-	records, err := h.service.ListStudentAttendance(studentID)
+	records, err := h.service.ListStudentAttendance(middleware.CurrentInstitutionID(r), studentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -212,7 +214,7 @@ func (h *AttendanceHandler) ListCourseAttendance(
 
 	courseCode := r.URL.Query().Get("course_code")
 
-	records, err := h.service.ListCourseAttendance(courseCode)
+	records, err := h.service.ListCourseAttendance(middleware.CurrentInstitutionID(r), courseCode)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -259,7 +261,7 @@ func (h *AttendanceHandler) ListLecturerAttendance(
 		return
 	}
 
-	records, err := h.service.ListLecturerAttendance(lecturerID)
+	records, err := h.service.ListLecturerAttendance(middleware.CurrentInstitutionID(r), lecturerID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -283,6 +285,7 @@ func (h *AttendanceHandler) UpdateAttendance(
 	}
 
 	var record models.Attendance
+	record.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -319,7 +322,7 @@ func (h *AttendanceHandler) DeleteAttendance(
 		return
 	}
 
-	if err := h.service.DeleteAttendance(id); err != nil {
+	if err := h.service.DeleteAttendance(middleware.CurrentInstitutionID(r), id); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

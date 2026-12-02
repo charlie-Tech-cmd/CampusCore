@@ -24,6 +24,7 @@ func NewPostgresResultRepository(db *sql.DB) *PostgresResultRepository {
 func (r *PostgresResultRepository) Submit(result *models.Result) error {
 	query := `
 		INSERT INTO results (
+			institution_id,
 			id,
 			student_id,
 			course_code,
@@ -37,13 +38,14 @@ func (r *PostgresResultRepository) Submit(result *models.Result) error {
 			approved_by
 		)
 		VALUES (
-			$1,$2,$3,$4,$5,
-			$6,$7,$8,$9,$10,$11
+			$1,$2,$3,$4,$5,$6,
+			$7,$8,$9,$10,$11,$12
 		);
 	`
 
 	_, err := r.db.Exec(
 		query,
+		result.InstitutionID,
 		result.ID,
 		result.StudentID,
 		result.CourseCode,
@@ -65,10 +67,11 @@ func (r *PostgresResultRepository) Submit(result *models.Result) error {
 }
 
 // FindByStudent returns all results belonging to a student.
-func (r *PostgresResultRepository) FindByStudent(studentID string) ([]models.Result, error) {
+func (r *PostgresResultRepository) FindByStudent(institutionID int64, studentID string) ([]models.Result, error) {
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			session,
@@ -82,11 +85,11 @@ func (r *PostgresResultRepository) FindByStudent(studentID string) ([]models.Res
 			created_at,
 			updated_at
 		FROM results
-		WHERE student_id = $1
+		WHERE institution_id = $1 AND student_id = $2
 		ORDER BY session DESC, semester;
 	`
 
-	rows, err := r.db.Query(query, studentID)
+	rows, err := r.db.Query(query, institutionID, studentID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve student results: %w", err)
 	}
@@ -99,6 +102,7 @@ func (r *PostgresResultRepository) FindByStudent(studentID string) ([]models.Res
 
 		if err := rows.Scan(
 			&result.ID,
+			&result.InstitutionID,
 			&result.StudentID,
 			&result.CourseCode,
 			&result.Session,
@@ -126,10 +130,11 @@ func (r *PostgresResultRepository) FindByStudent(studentID string) ([]models.Res
 }
 
 // FindByCourse returns all results for a course.
-func (r *PostgresResultRepository) FindByCourse(courseCode string) ([]models.Result, error) {
+func (r *PostgresResultRepository) FindByCourse(institutionID int64, courseCode string) ([]models.Result, error) {
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			session,
@@ -143,11 +148,11 @@ func (r *PostgresResultRepository) FindByCourse(courseCode string) ([]models.Res
 			created_at,
 			updated_at
 		FROM results
-		WHERE course_code = $1
+		WHERE institution_id = $1 AND course_code = $2
 		ORDER BY student_id;
 	`
 
-	rows, err := r.db.Query(query, courseCode)
+	rows, err := r.db.Query(query, institutionID, courseCode)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve course results: %w", err)
 	}
@@ -160,6 +165,7 @@ func (r *PostgresResultRepository) FindByCourse(courseCode string) ([]models.Res
 
 		if err := rows.Scan(
 			&result.ID,
+			&result.InstitutionID,
 			&result.StudentID,
 			&result.CourseCode,
 			&result.Session,
@@ -191,17 +197,18 @@ func (r *PostgresResultRepository) Update(result *models.Result) error {
 	query := `
 		UPDATE results
 		SET
-			score = $2,
-			grade = $3,
-			grade_point = $4,
-			credit_units = $5,
-			approved = $6,
-			approved_by = $7
-		WHERE id = $1;
+			score = $3,
+			grade = $4,
+			grade_point = $5,
+			credit_units = $6,
+			approved = $7,
+			approved_by = $8
+		WHERE institution_id = $1 AND id = $2;
 	`
 
 	res, err := r.db.Exec(
 		query,
+		result.InstitutionID,
 		result.ID,
 		result.Score,
 		result.Grade,
@@ -228,13 +235,13 @@ func (r *PostgresResultRepository) Update(result *models.Result) error {
 }
 
 // Delete removes a result.
-func (r *PostgresResultRepository) Delete(id int) error {
+func (r *PostgresResultRepository) Delete(institutionID int64, id int) error {
 	query := `
 		DELETE FROM results
-		WHERE id = $1;
+		WHERE institution_id = $1 AND id = $2;
 	`
 
-	res, err := r.db.Exec(query, id)
+	res, err := r.db.Exec(query, institutionID, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete result: %w", err)
 	}

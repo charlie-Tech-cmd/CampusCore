@@ -40,6 +40,10 @@ func (ag *AuthGatekeeper) Authenticate(next http.Handler) http.Handler {
 
 			session, err := ag.sessionMgr.ValidateSession(cookie.Value)
 			if err == nil {
+				if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != session.InstitutionID {
+					http.Error(w, "Forbidden", http.StatusForbidden)
+					return
+				}
 				ctx := context.WithValue(r.Context(), UserContextKey, session)
 				ctx = context.WithValue(ctx, UserIDContextKey, session.UserID)
 				ctx = context.WithValue(ctx, UserRoleContextKey, session.Role)
@@ -60,10 +64,15 @@ func (ag *AuthGatekeeper) Authenticate(next http.Handler) http.Handler {
 
 			claims, err := auth.ValidateAccessToken(token)
 			if err == nil {
+				if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != claims.InstitutionID {
+					http.Error(w, "Forbidden", http.StatusForbidden)
+					return
+				}
 
 				session := &auth.Session{
-					UserID: claims.UserID,
-					Role:   claims.Role,
+					UserID:        claims.UserID,
+					Role:          claims.Role,
+					InstitutionID: claims.InstitutionID,
 				}
 
 				ctx := context.WithValue(r.Context(), UserContextKey, session)

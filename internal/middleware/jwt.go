@@ -36,10 +36,15 @@ func JWTAuth(next http.Handler) http.Handler {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != claims.InstitutionID {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
 
 		session := &auth.Session{
-			UserID: claims.UserID,
-			Role:   claims.Role,
+			UserID:        claims.UserID,
+			Role:          claims.Role,
+			InstitutionID: claims.InstitutionID,
 		}
 
 		ctx := context.WithValue(r.Context(), UserContextKey, session)

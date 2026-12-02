@@ -36,7 +36,7 @@ func (h *DashboardHandler) GetStudentDashboard(
 		)
 		return
 	}
-	dashboard, err := h.service.GetStudentDashboard(studentID)
+	dashboard, err := h.service.GetStudentDashboard(middleware.CurrentInstitutionID(r), studentID)
 	if err != nil {
 		http.Error(
 			w,

@@ -30,6 +30,7 @@ func NewRegistrationService(
 
 // RegisterCourse registers a student for a course.
 func (s *RegistrationService) RegisterCourse(
+	institutionID int64,
 	studentID string,
 	courseCode string,
 	session string,
@@ -37,13 +38,13 @@ func (s *RegistrationService) RegisterCourse(
 ) error {
 
 	// Verify student exists.
-	_, err := s.students.FindByID(studentID)
+	_, err := s.students.FindByID(institutionID, studentID)
 	if err != nil {
 		return err
 	}
 
 	// Verify course exists.
-	course, err := s.courses.FindByCode(courseCode)
+	course, err := s.courses.FindByCode(institutionID, courseCode)
 	if err != nil {
 		return err
 	}
@@ -54,7 +55,7 @@ func (s *RegistrationService) RegisterCourse(
 	}
 
 	// Check if the student has already registered this course.
-	enrollments, err := s.enrollments.FindByStudent(studentID)
+	enrollments, err := s.enrollments.FindByStudent(institutionID, studentID)
 	if err != nil {
 		return err
 	}
@@ -74,6 +75,7 @@ func (s *RegistrationService) RegisterCourse(
 
 	// Create the enrollment record.
 	enrollment := &models.Enrollment{
+		InstitutionID: institutionID,
 		StudentID:   studentID,
 		CourseCode:  courseCode,
 		CreditUnits: course.CreditUnits,
@@ -101,24 +103,27 @@ func (s *RegistrationService) RegisterCourse(
 }
 
 func (s *RegistrationService) GetStudentCourses(
+	institutionID int64,
 	studentID string,
 ) ([]models.Enrollment, error) {
 
-	return s.enrollments.FindByStudent(studentID)
+	return s.enrollments.FindByStudent(institutionID, studentID)
 }
 
 func (s *RegistrationService) DropCourse(
+	institutionID int64,
 	studentID string,
 	courseCode string,
 	session string,
 	semester string,
 ) error {
-	course, err := s.courses.FindByCode(courseCode)
+	course, err := s.courses.FindByCode(institutionID, courseCode)
 	if err != nil {
 		return err
 	}
 
 	if err := s.enrollments.Delete(
+		institutionID,
 		studentID,
 		courseCode,
 		session,

@@ -12,43 +12,47 @@ import (
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
 
 type mockRegistrationService struct {
-	registerCourseFunc    func(studentID, courseCode, session, semester string) error
-	getStudentCoursesFunc func(studentID string) ([]models.Enrollment, error)
-	dropCourseFunc        func(studentID, courseCode, session, semester string) error
+	registerCourseFunc    func(int64, string, string, string, string) error
+	getStudentCoursesFunc func(int64, string) ([]models.Enrollment, error)
+	dropCourseFunc        func(int64, string, string, string, string) error
 }
 
 func (m *mockRegistrationService) RegisterCourse(
+	institutionID int64,
 	studentID,
 	courseCode,
 	session,
 	semester string,
 ) error {
 	if m.registerCourseFunc != nil {
-		return m.registerCourseFunc(studentID, courseCode, session, semester)
+		return m.registerCourseFunc(institutionID, studentID, courseCode, session, semester)
 	}
 	return nil
 }
 
 func (m *mockRegistrationService) GetStudentCourses(
+	institutionID int64,
 	studentID string,
 ) ([]models.Enrollment, error) {
 	if m.getStudentCoursesFunc != nil {
-		return m.getStudentCoursesFunc(studentID)
+		return m.getStudentCoursesFunc(institutionID, studentID)
 	}
 	return nil, nil
 }
 
 func (m *mockRegistrationService) DropCourse(
+	institutionID int64,
 	studentID,
 	courseCode,
 	session,
 	semester string,
 ) error {
 	if m.dropCourseFunc != nil {
-		return m.dropCourseFunc(studentID, courseCode, session, semester)
+		return m.dropCourseFunc(institutionID, studentID, courseCode, session, semester)
 	}
 	return nil
 }
@@ -65,8 +69,9 @@ func authenticatedRequest(
 	req := httptest.NewRequest(method, target, body)
 
 	session := &auth.Session{
-		UserID: "STU001",
-		Role:   "student",
+		UserID:        "STU001",
+		Role:          "student",
+		InstitutionID: 1,
 	}
 
 	ctx := context.WithValue(
@@ -74,6 +79,7 @@ func authenticatedRequest(
 		middleware.UserContextKey,
 		session,
 	)
+	ctx = tenant.WithInstitutionID(ctx, 1)
 
 	return req.WithContext(ctx)
 }
@@ -161,6 +167,7 @@ func TestRegistrationHandler_RegisterCourse_InvalidJSON(t *testing.T) {
 func TestRegistrationHandler_RegisterCourse_ServiceError(t *testing.T) {
 	service := &mockRegistrationService{
 		registerCourseFunc: func(
+			_ int64,
 			studentID,
 			courseCode,
 			session,
@@ -211,6 +218,7 @@ func TestRegistrationHandler_RegisterCourse_ServiceError(t *testing.T) {
 func TestRegistrationHandler_RegisterCourse_Success(t *testing.T) {
 	service := &mockRegistrationService{
 		registerCourseFunc: func(
+			_ int64,
 			studentID,
 			courseCode,
 			session,
@@ -322,7 +330,7 @@ func TestGetStudentCourses_Unauthorized(t *testing.T) {
 
 func TestGetStudentCourses_ServiceError(t *testing.T) {
 	service := &mockRegistrationService{
-		getStudentCoursesFunc: func(studentID string) ([]models.Enrollment, error) {
+		getStudentCoursesFunc: func(_ int64, studentID string) ([]models.Enrollment, error) {
 			return nil, errors.New("failed to load courses")
 		},
 	}
@@ -350,7 +358,7 @@ func TestGetStudentCourses_ServiceError(t *testing.T) {
 
 func TestGetStudentCourses_Success(t *testing.T) {
 	service := &mockRegistrationService{
-		getStudentCoursesFunc: func(studentID string) ([]models.Enrollment, error) {
+		getStudentCoursesFunc: func(_ int64, studentID string) ([]models.Enrollment, error) {
 			if studentID != "STU001" {
 				t.Fatalf("expected STU001, got %q", studentID)
 			}
@@ -471,6 +479,7 @@ func TestDropCourse_MissingSessionOrSemester(t *testing.T) {
 func TestDropCourse_ServiceError(t *testing.T) {
 	service := &mockRegistrationService{
 		dropCourseFunc: func(
+			_ int64,
 			studentID,
 			courseCode,
 			session,
@@ -504,6 +513,7 @@ func TestDropCourse_ServiceError(t *testing.T) {
 func TestDropCourse_Success(t *testing.T) {
 	service := &mockRegistrationService{
 		dropCourseFunc: func(
+			_ int64,
 			studentID,
 			courseCode,
 			session,

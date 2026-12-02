@@ -13,6 +13,7 @@ import (
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
 
 func TestNewAuthHandler(t *testing.T) {
@@ -33,6 +34,11 @@ func TestNewAuthHandler(t *testing.T) {
 	}
 }
 
+func withTestInstitution(r *http.Request) *http.Request {
+	ctx := tenant.WithInstitutionID(r.Context(), 1)
+	return r.WithContext(ctx)
+}
+
 func TestLogin_MethodNotAllowed(t *testing.T) {
 	repo := &mockUserRepository{}
 
@@ -43,7 +49,7 @@ func TestLogin_MethodNotAllowed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/login", nil)
 	rec := httptest.NewRecorder()
 
-	handler.Login(rec, req)
+	handler.Login(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -83,7 +89,7 @@ func TestLogin_InvalidJSON(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Login(rec, req)
+	handler.Login(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -113,10 +119,10 @@ func TestLogin_InvalidJSON(t *testing.T) {
 
 func TestLogin_UserNotFound(t *testing.T) {
 	repo := &mockUserRepository{
-		findByEmailFunc: func(string) (*models.User, error) {
+		findByEmailFunc: func(int64, string) (*models.User, error) {
 			return nil, errors.New("not found")
 		},
-		findByIDFunc: func(string) (*models.User, error) {
+		findByIDFunc: func(int64, string) (*models.User, error) {
 			return nil, errors.New("not found")
 		},
 	}
@@ -140,7 +146,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Login(rec, req)
+	handler.Login(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -170,7 +176,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 
 func TestLogin_InvalidPassword(t *testing.T) {
 	repo := &mockUserRepository{
-		findByEmailFunc: func(string) (*models.User, error) {
+		findByEmailFunc: func(int64, string) (*models.User, error) {
 			return &models.User{
 				ID:           "STU001",
 				Email:        "student@example.com",
@@ -197,7 +203,7 @@ func TestLogin_InvalidPassword(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Login(rec, req)
+	handler.Login(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -232,7 +238,7 @@ func TestLogin_Success(t *testing.T) {
 	updateCalled := false
 
 	repo := &mockUserRepository{
-		findByEmailFunc: func(string) (*models.User, error) {
+		findByEmailFunc: func(int64, string) (*models.User, error) {
 			return &models.User{
 				ID:           "STU001",
 				Email:        "student@example.com",
@@ -240,7 +246,7 @@ func TestLogin_Success(t *testing.T) {
 				Role:         models.RoleStudent,
 			}, nil
 		},
-		updateLastLoginFunc: func(id string) error {
+		updateLastLoginFunc: func(_ int64, id string) error {
 			updateCalled = true
 
 			if id != "STU001" {
@@ -269,7 +275,7 @@ func TestLogin_Success(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Login(rec, req)
+	handler.Login(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -337,7 +343,7 @@ func TestLogout_WithSession(t *testing.T) {
 
 	sessionMgr := auth.NewSessionManager()
 
-	token, err := sessionMgr.CreateSession("STU001", "student")
+	token, err := sessionMgr.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to create session: %v", err)
 	}
@@ -810,7 +816,7 @@ func TestRegister_RejectsPrivilegedRole(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Register(rec, req)
+	handler.Register(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -827,10 +833,10 @@ func TestRegister_StudentSuccess(t *testing.T) {
 	var createdUser *models.User
 
 	repo := &mockUserRepository{
-		findByIDFunc: func(string) (*models.User, error) {
+		findByIDFunc: func(int64, string) (*models.User, error) {
 			return nil, errors.New("user not found")
 		},
-		findByEmailFunc: func(string) (*models.User, error) {
+		findByEmailFunc: func(int64, string) (*models.User, error) {
 			return nil, errors.New("user not found")
 		},
 		createFunc: func(user *models.User) error {
@@ -866,7 +872,7 @@ func TestRegister_StudentSuccess(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 
-	handler.Register(rec, req)
+	handler.Register(rec, withTestInstitution(req))
 
 	res := rec.Result()
 	defer res.Body.Close()

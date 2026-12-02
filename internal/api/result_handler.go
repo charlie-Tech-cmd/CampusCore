@@ -11,10 +11,10 @@ import (
 
 type ResultService interface {
 	SubmitResult(*models.Result) error
-	GetStudentResults(studentID string) ([]models.Result, error)
-	GetCourseResults(courseCode string) ([]models.Result, error)
+	GetStudentResults(institutionID int64, studentID string) ([]models.Result, error)
+	GetCourseResults(institutionID int64, courseCode string) ([]models.Result, error)
 	UpdateResult(*models.Result) error
-	DeleteResult(id int) error
+	DeleteResult(institutionID int64, id int) error
 }
 
 type ResultHandler struct {
@@ -29,6 +29,7 @@ func NewResultHandler(service ResultService) *ResultHandler {
 
 func (h *ResultHandler) Submit(w http.ResponseWriter, r *http.Request) {
 	var result models.Result
+	result.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&result); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -52,7 +53,7 @@ func (h *ResultHandler) StudentResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results, err := h.service.GetStudentResults(studentID)
+	results, err := h.service.GetStudentResults(middleware.CurrentInstitutionID(r), studentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -65,7 +66,7 @@ func (h *ResultHandler) StudentResults(w http.ResponseWriter, r *http.Request) {
 func (h *ResultHandler) CourseResults(w http.ResponseWriter, r *http.Request) {
 	courseCode := r.URL.Query().Get("course_code")
 
-	results, err := h.service.GetCourseResults(courseCode)
+	results, err := h.service.GetCourseResults(middleware.CurrentInstitutionID(r), courseCode)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -76,6 +77,7 @@ func (h *ResultHandler) CourseResults(w http.ResponseWriter, r *http.Request) {
 
 func (h *ResultHandler) Update(w http.ResponseWriter, r *http.Request) {
 	var result models.Result
+	result.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&result); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -97,7 +99,7 @@ func (h *ResultHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.DeleteResult(id); err != nil {
+	if err := h.service.DeleteResult(middleware.CurrentInstitutionID(r), id); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

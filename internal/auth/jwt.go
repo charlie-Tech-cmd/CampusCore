@@ -10,9 +10,10 @@ import (
 
 // Claims defines the payload stored inside every JWT.
 type Claims struct {
-	UserID    string `json:"user_id"`
-	Role      string `json:"role"`
-	TokenType string `json:"token_type"`
+	UserID        string `json:"user_id"`
+	Role          string `json:"role"`
+	InstitutionID int64  `json:"institution_id"`
+	TokenType     string `json:"token_type"`
 
 	jwt.RegisteredClaims
 }
@@ -40,20 +41,22 @@ func jwtSecret() ([]byte, error) {
 }
 
 // GenerateAccessToken creates a signed access token.
-func GenerateAccessToken(userID, role string) (string, error) {
+func GenerateAccessToken(userID, role string, institutionID int64) (string, error) {
 	return generateToken(
 		userID,
 		role,
+		institutionID,
 		AccessTokenType,
 		AccessTokenDuration,
 	)
 }
 
 // GenerateRefreshToken creates a signed refresh token.
-func GenerateRefreshToken(userID, role string) (string, error) {
+func GenerateRefreshToken(userID, role string, institutionID int64) (string, error) {
 	return generateToken(
 		userID,
 		role,
+		institutionID,
 		RefreshTokenType,
 		RefreshTokenDuration,
 	)
@@ -63,6 +66,7 @@ func GenerateRefreshToken(userID, role string) (string, error) {
 func generateToken(
 	userID string,
 	role string,
+	institutionID int64,
 	tokenType string,
 	duration time.Duration,
 ) (string, error) {
@@ -70,12 +74,16 @@ func generateToken(
 	if err != nil {
 		return "", err
 	}
+	if institutionID <= 0 {
+		return "", errors.New("institution ID must be positive")
+	}
 
 	now := time.Now()
 
 	claims := Claims{
 		UserID:    userID,
 		Role:      role,
+		InstitutionID: institutionID,
 		TokenType: tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    "CampusCore",

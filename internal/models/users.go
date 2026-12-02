@@ -16,6 +16,7 @@ const (
 // User represents the universal core registry record for any account
 type User struct {
 	ID           string    `json:"id" db:"id"` // Matric No, Staff ID, or Admin UUID
+	InstitutionID int64     `json:"-" db:"institution_id"`
 	Surname      string    `json:"surname" db:"surname"`
 	FirstName    string    `json:"first_name" db:"first_name"`
 	MiddleName   string    `json:"middle_name,omitempty" db:"middle_name"`
@@ -42,15 +43,16 @@ type UserOnboarding struct {
 	Role            UserRole `json:"role"`
 	DepartmentID    int      `json:"department_id"`
 	Level           int      `json:"level"`
+	InstitutionID   int64    `json:"-"`
 }
 
 type UserRepository interface {
 	Create(user *User) error
-	FindByID(id string) (*User, error)
-	FindByEmail(email string) (*User, error)
+	FindByID(institutionID int64, id string) (*User, error)
+	FindByEmail(institutionID int64, email string) (*User, error)
 
-	GetProfile(id string) (*User, error)
+	GetProfile(institutionID int64, id string) (*User, error)
 	UpdateProfile(user *User) error
 
-	UpdateLastLogin(id string) error
+	UpdateLastLogin(institutionID int64, id string) error
 }

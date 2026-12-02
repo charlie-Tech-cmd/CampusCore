@@ -62,10 +62,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error": "Invalid request payload syntax."}`))
 		return
 	}
-	// Lookup user.
-	user, err := h.userRepo.FindByEmail(req.ID)
+	institutionID := middleware.CurrentInstitutionID(r)
+	if institutionID <= 0 {
+		http.Error(w, "institution context is required", http.StatusNotFound)
+		return
+	}
+
+	// Lookup user within the institution selected by the request host.
+	user, err := h.userRepo.FindByEmail(institutionID, req.ID)
 	if err != nil {
-		user, err = h.userRepo.FindByID(req.ID)
+		user, err = h.userRepo.FindByID(institutionID, req.ID)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -82,7 +88,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Create session.
-	sessionToken, err := h.sessionMgr.CreateSession(user.ID, string(user.Role))
+	sessionToken, err := h.sessionMgr.CreateSession(user.ID, string(user.Role), institutionID)
 	if err != nil {
 		http.Error(w, `{"error":"Failed to safely issue tracking session parameters."}`, http.StatusInternalServerError)
 		return
@@ -92,6 +98,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	accessToken, err := auth.GenerateAccessToken(
 		user.ID,
 		string(user.Role),
+		institutionID,
 	)
 
 	if err != nil {
@@ -107,6 +114,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	refreshToken, err := auth.GenerateRefreshToken(
 		user.ID,
 		string(user.Role),
+		institutionID,
 	)
 	if err != nil {
 		log.Printf("GenerateRefreshToken failed: %v", err)
@@ -117,7 +125,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Update login timestamp.
-	_ = h.userRepo.UpdateLastLogin(user.ID)
+	_ = h.userRepo.UpdateLastLogin(institutionID, user.ID)
 
 	// Set session cookie.
 	http.SetCookie(w, &http.Cookie{
@@ -185,6 +193,11 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	institutionID := middleware.CurrentInstitutionID(r)
+	if institutionID <= 0 {
+		http.Error(w, "institution context is required", http.StatusNotFound)
+		return
+	}
 
 	// Validate password confirmation.
 	if req.Password != req.ConfirmPassword {
@@ -198,7 +211,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Ensure the ID does not already exist.
-	if _, err := h.userRepo.FindByID(req.ID); err == nil {
+	if _, err := h.userRepo.FindByID(institutionID, req.ID); err == nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 
@@ -209,7 +222,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Ensure the email does not already exist.
-	if _, err := h.userRepo.FindByEmail(req.Email); err == nil {
+	if _, err := h.userRepo.FindByEmail(institutionID, req.Email); err == nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 
@@ -234,6 +247,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	// Build the user entity.
 	user := &models.User{
 		ID:           req.ID,
+		InstitutionID: institutionID,
 		Surname:      req.Surname,
 		FirstName:    req.FirstName,
 		MiddleName:   req.MiddleName,
@@ -306,7 +320,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 
 	session := sessionVal.(*auth.Session)
 
-	user, err := h.userRepo.FindByID(session.UserID)
+	user, err := h.userRepo.FindByID(session.InstitutionID, session.UserID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)

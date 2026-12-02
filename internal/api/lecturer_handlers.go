@@ -62,7 +62,7 @@ func (h *LecturerHandler) AdvanceApproval(w http.ResponseWriter, r *http.Request
 	}
 
 	// 3. Delegate state matching transitions down to our core governance engine
-	err := h.govEngine.ProcessApprovalAdvance(req.CourseCode, models.UserRole(activeSession.Role), activeSession.UserID)
+	err := h.govEngine.ProcessApprovalAdvance(activeSession.InstitutionID, req.CourseCode, models.UserRole(activeSession.Role), activeSession.UserID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnprocessableEntity)
@@ -104,7 +104,7 @@ func (h *LecturerHandler) RejectApproval(w http.ResponseWriter, r *http.Request)
 	}
 
 	// 3. Fire the rejection rule sequence inside our state engine layer
-	err := h.govEngine.ProcessApprovalRejection(req.CourseCode, models.UserRole(activeSession.Role), activeSession.UserID, req.Remarks)
+	err := h.govEngine.ProcessApprovalRejection(activeSession.InstitutionID, req.CourseCode, models.UserRole(activeSession.Role), activeSession.UserID, req.Remarks)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnprocessableEntity)

@@ -4,11 +4,11 @@ import "campuscore/internal/models"
 
 type mockUserRepository struct {
 	createFunc          func(*models.User) error
-	findByIDFunc        func(string) (*models.User, error)
-	findByEmailFunc     func(string) (*models.User, error)
-	updateLastLoginFunc func(string) error
+	findByIDFunc        func(int64, string) (*models.User, error)
+	findByEmailFunc     func(int64, string) (*models.User, error)
+	updateLastLoginFunc func(int64, string) error
 
-	getProfileFunc    func(string) (*models.User, error)
+	getProfileFunc    func(int64, string) (*models.User, error)
 	updateProfileFunc func(*models.User) error
 }
 
@@ -19,30 +19,30 @@ func (m *mockUserRepository) Create(user *models.User) error {
 	return nil
 }
 
-func (m *mockUserRepository) FindByID(id string) (*models.User, error) {
+func (m *mockUserRepository) FindByID(institutionID int64, id string) (*models.User, error) {
 	if m.findByIDFunc != nil {
-		return m.findByIDFunc(id)
+		return m.findByIDFunc(institutionID, id)
 	}
 	return nil, nil
 }
 
-func (m *mockUserRepository) FindByEmail(email string) (*models.User, error) {
+func (m *mockUserRepository) FindByEmail(institutionID int64, email string) (*models.User, error) {
 	if m.findByEmailFunc != nil {
-		return m.findByEmailFunc(email)
+		return m.findByEmailFunc(institutionID, email)
 	}
 	return nil, nil
 }
 
-func (m *mockUserRepository) UpdateLastLogin(id string) error {
+func (m *mockUserRepository) UpdateLastLogin(institutionID int64, id string) error {
 	if m.updateLastLoginFunc != nil {
-		return m.updateLastLoginFunc(id)
+		return m.updateLastLoginFunc(institutionID, id)
 	}
 	return nil
 }
 
-func (m *mockUserRepository) GetProfile(id string) (*models.User, error) {
+func (m *mockUserRepository) GetProfile(institutionID int64, id string) (*models.User, error) {
 	if m.getProfileFunc != nil {
-		return m.getProfileFunc(id)
+		return m.getProfileFunc(institutionID, id)
 	}
 	return nil, nil
 }

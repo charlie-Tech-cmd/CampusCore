@@ -25,16 +25,18 @@ func (r *PostgresNotificationRepository) Create(
 
 	query := `
 		INSERT INTO notifications
-			(user_id,
+			(institution_id,
+			 user_id,
 			 title,
 			 message,
 			 type,
 			 is_read)
-		VALUES ($1, $2, $3, $4, $5)
+		VALUES ($1, $2, $3, $4, $5, $6)
 	`
 
 	_, err := r.db.Exec(
 		query,
+		notification.InstitutionID,
 		notification.UserID,
 		notification.Title,
 		notification.Message,
@@ -47,12 +49,14 @@ func (r *PostgresNotificationRepository) Create(
 
 // FindByUser returns all notifications belonging to a user.
 func (r *PostgresNotificationRepository) FindByUser(
+	institutionID int64,
 	userID string,
 ) ([]models.Notification, error) {
 
 	query := `
 		SELECT
 			id,
+			institution_id,
 			user_id,
 			title,
 			message,
@@ -60,11 +64,11 @@ func (r *PostgresNotificationRepository) FindByUser(
 			is_read,
 			created_at
 		FROM notifications
-		WHERE user_id = $1
+		WHERE institution_id = $1 AND user_id = $2
 		ORDER BY created_at DESC
 	`
 
-	rows, err := r.db.Query(query, userID)
+	rows, err := r.db.Query(query, institutionID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -77,6 +81,7 @@ func (r *PostgresNotificationRepository) FindByUser(
 
 		err := rows.Scan(
 			&notification.ID,
+			&notification.InstitutionID,
 			&notification.UserID,
 			&notification.Title,
 			&notification.Message,
@@ -99,41 +104,42 @@ func (r *PostgresNotificationRepository) FindByUser(
 }
 
 // MarkAsRead marks a notification as read.
-func (r *PostgresNotificationRepository) MarkAsRead(id int) error {
+func (r *PostgresNotificationRepository) MarkAsRead(institutionID int64, id int) error {
 
 	query := `
 		UPDATE notifications
 		SET is_read = TRUE
-		WHERE id = $1
+		WHERE institution_id = $1 AND id = $2
 	`
 
-	_, err := r.db.Exec(query, id)
+	_, err := r.db.Exec(query, institutionID, id)
 	return err
 }
 
 // MarkAllAsRead marks every notification belonging to a user as read.
 func (r *PostgresNotificationRepository) MarkAllAsRead(
+	institutionID int64,
 	userID string,
 ) error {
 
 	query := `
 		UPDATE notifications
 		SET is_read = TRUE
-		WHERE user_id = $1
+		WHERE institution_id = $1 AND user_id = $2
 	`
 
-	_, err := r.db.Exec(query, userID)
+	_, err := r.db.Exec(query, institutionID, userID)
 	return err
 }
 
 // Delete removes a notification.
-func (r *PostgresNotificationRepository) Delete(id int) error {
+func (r *PostgresNotificationRepository) Delete(institutionID int64, id int) error {
 
 	query := `
 		DELETE FROM notifications
-		WHERE id = $1
+		WHERE institution_id = $1 AND id = $2
 	`
 
-	_, err := r.db.Exec(query, id)
+	_, err := r.db.Exec(query, institutionID, id)
 	return err
 }

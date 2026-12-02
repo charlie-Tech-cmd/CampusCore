@@ -22,6 +22,7 @@ func (r *PostgresCourseRepository) Create(course *models.Course) error {
 	query := `
 		INSERT INTO courses (
 			code,
+			institution_id,
 			title,
 			description,
 			credit_units,
@@ -32,12 +33,13 @@ func (r *PostgresCourseRepository) Create(course *models.Course) error {
 			current_enrolled,
 			is_active
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10);
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11);
 	`
 
 	_, err := r.db.Exec(
 		query,
 		course.Code,
+		course.InstitutionID,
 		course.Title,
 		course.Description,
 		course.CreditUnits,
@@ -57,10 +59,11 @@ func (r *PostgresCourseRepository) Create(course *models.Course) error {
 }
 
 // FindByCode returns a course by its code.
-func (r *PostgresCourseRepository) FindByCode(code string) (*models.Course, error) {
+func (r *PostgresCourseRepository) FindByCode(institutionID int64, code string) (*models.Course, error) {
 	query := `
 		SELECT
 			code,
+			institution_id,
 			title,
 			description,
 			credit_units,
@@ -71,14 +74,15 @@ func (r *PostgresCourseRepository) FindByCode(code string) (*models.Course, erro
 			current_enrolled,
 			is_active
 		FROM courses
-		WHERE code = $1
+		WHERE institution_id = $1 AND code = $2
 		LIMIT 1;
 	`
 
 	var course models.Course
 
-	err := r.db.QueryRow(query, code).Scan(
+	err := r.db.QueryRow(query, institutionID, code).Scan(
 		&course.Code,
+		&course.InstitutionID,
 		&course.Title,
 		&course.Description,
 		&course.CreditUnits,
@@ -101,10 +105,11 @@ func (r *PostgresCourseRepository) FindByCode(code string) (*models.Course, erro
 }
 
 // GetAll returns every course.
-func (r *PostgresCourseRepository) GetAll() ([]models.Course, error) {
+func (r *PostgresCourseRepository) GetAll(institutionID int64) ([]models.Course, error) {
 	query := `
 		SELECT
 			code,
+			institution_id,
 			title,
 			description,
 			credit_units,
@@ -115,10 +120,11 @@ func (r *PostgresCourseRepository) GetAll() ([]models.Course, error) {
 			current_enrolled,
 			is_active
 		FROM courses
+		WHERE institution_id = $1
 		ORDER BY code;
 	`
 
-	rows, err := r.db.Query(query)
+	rows, err := r.db.Query(query, institutionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve courses: %w", err)
 	}
@@ -131,6 +137,7 @@ func (r *PostgresCourseRepository) GetAll() ([]models.Course, error) {
 
 		if err := rows.Scan(
 			&course.Code,
+			&course.InstitutionID,
 			&course.Title,
 			&course.Description,
 			&course.CreditUnits,
@@ -155,10 +162,11 @@ func (r *PostgresCourseRepository) GetAll() ([]models.Course, error) {
 }
 
 // GetByDepartment returns all courses belonging to a department.
-func (r *PostgresCourseRepository) GetByDepartment(departmentID int) ([]models.Course, error) {
+func (r *PostgresCourseRepository) GetByDepartment(institutionID int64, departmentID int) ([]models.Course, error) {
 	query := `
 		SELECT
 			code,
+			institution_id,
 			title,
 			description,
 			credit_units,
@@ -169,11 +177,11 @@ func (r *PostgresCourseRepository) GetByDepartment(departmentID int) ([]models.C
 			current_enrolled,
 			is_active
 		FROM courses
-		WHERE department_id = $1
+		WHERE institution_id = $1 AND department_id = $2
 		ORDER BY code;
 	`
 
-	rows, err := r.db.Query(query, departmentID)
+	rows, err := r.db.Query(query, institutionID, departmentID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve department courses: %w", err)
 	}
@@ -186,6 +194,7 @@ func (r *PostgresCourseRepository) GetByDepartment(departmentID int) ([]models.C
 
 		if err := rows.Scan(
 			&course.Code,
+			&course.InstitutionID,
 			&course.Title,
 			&course.Description,
 			&course.CreditUnits,
@@ -210,13 +219,13 @@ func (r *PostgresCourseRepository) GetByDepartment(departmentID int) ([]models.C
 }
 
 // Delete removes a course.
-func (r *PostgresCourseRepository) Delete(code string) error {
+func (r *PostgresCourseRepository) Delete(institutionID int64, code string) error {
 	query := `
 		DELETE FROM courses
-		WHERE code = $1;
+		WHERE institution_id = $1 AND code = $2;
 	`
 
-	result, err := r.db.Exec(query, code)
+	result, err := r.db.Exec(query, institutionID, code)
 	if err != nil {
 		return fmt.Errorf("failed to delete course: %w", err)
 	}
@@ -238,20 +247,21 @@ func (r *PostgresCourseRepository) Update(course *models.Course) error {
 	query := `
 		UPDATE courses
 		SET
-			title = $2,
-			description = $3,
-			credit_units = $4,
-			department_id = $5,
-			level = $6,
-			semester = $7,
-			max_capacity = $8,
-			current_enrolled = $9,
-			is_active = $10
-		WHERE code = $1;
+			title = $3,
+			description = $4,
+			credit_units = $5,
+			department_id = $6,
+			level = $7,
+			semester = $8,
+			max_capacity = $9,
+			current_enrolled = $10,
+			is_active = $11
+		WHERE institution_id = $1 AND code = $2;
 	`
 
 	result, err := r.db.Exec(
 		query,
+		course.InstitutionID,
 		course.Code,
 		course.Title,
 		course.Description,

@@ -23,6 +23,7 @@ func NewUserService(
 
 // GetProfile retrieves a user's profile.
 func (s *UserService) GetProfile(
+	institutionID int64,
 	id string,
 ) (*models.User, error) {
 
@@ -32,7 +33,11 @@ func (s *UserService) GetProfile(
 		return nil, errors.New("user ID is required")
 	}
 
-	return s.repo.GetProfile(id)
+	if institutionID <= 0 {
+		return nil, errors.New("institution ID is required")
+	}
+
+	return s.repo.GetProfile(institutionID, id)
 }
 
 // UpdateProfile updates a user's profile.
@@ -42,6 +47,9 @@ func (s *UserService) UpdateProfile(
 
 	if user == nil {
 		return errors.New("user is required")
+	}
+	if user.InstitutionID <= 0 {
+		return errors.New("institution ID is required")
 	}
 
 	user.ID = strings.TrimSpace(user.ID)

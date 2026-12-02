@@ -85,6 +85,14 @@ CampusCore follows a layered architecture where each layer has a single responsi
 
 This structure keeps business logic independent from data access and delivery, making the application easier to test, maintain, and extend.
 
+### Institution isolation
+
+CampusCore uses a shared PostgreSQL schema with an `institution_id` on tenant-owned records. The request tenant is resolved from `<institution-slug>.<TENANT_BASE_DOMAIN>`; login, sessions, and access tokens are bound to that institution. Repositories scope reads and writes by institution, and composite foreign keys prevent records from referencing another institution's academic or financial data.
+
+Set `TENANT_BASE_DOMAIN` to the production base domain and `DEFAULT_INSTITUTION_SLUG` to the seeded institution slug (`campuscore-demo-university` by default). In non-production environments, the bare base domain maps to the configured default institution; production requires a tenant subdomain. For local development, the default base domain is `localhost`.
+
+Migration `000012_add_institution_tenancy` creates the institution table and backfills existing data into the default institution. Apply migrations before starting the updated server. The migration is the source of truth for database changes.
+
 ---
 
 ## Project Structure

@@ -14,6 +14,7 @@ const (
 // AdmissionApplication represents a student's admission application.
 type AdmissionApplication struct {
 	ID                   int             `json:"id"`
+	InstitutionID        int64           `json:"-"`
 	ApplicationNo        string          `json:"application_no"`
 	ApplicantName        string          `json:"applicant_name"`
 	Email                string          `json:"email"`
@@ -35,8 +36,8 @@ type AdmissionApplication struct {
 // AdmissionRepository defines admission operations.
 type AdmissionRepository interface {
 	SubmitApplication(*AdmissionApplication) error
-	FindByApplicationNo(string) (*AdmissionApplication, error)
-	ListApplications() ([]AdmissionApplication, error)
-	ApproveApplication(string) error
-	RejectApplication(string) error
+	FindByApplicationNo(institutionID int64, applicationNo string) (*AdmissionApplication, error)
+	ListApplications(institutionID int64) ([]AdmissionApplication, error)
+	ApproveApplication(institutionID int64, applicationNo string) error
+	RejectApplication(institutionID int64, applicationNo string) error
 }

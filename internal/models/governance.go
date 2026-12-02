@@ -16,6 +16,7 @@ const (
 // Approval represents the structural tracking row for a batch of grades
 type Approval struct {
 	ID           int          `json:"id"`
+	InstitutionID int64       `json:"-"`
 	CourseCode   string       `json:"course_code"`
 	Session      string       `json:"session"`
 	Semester     string       `json:"semester"`
@@ -27,6 +28,6 @@ type Approval struct {
 
 // GovernanceRepository outlines the dynamic, decoupled database interfaces
 type GovernanceRepository interface {
-	GetApprovalStatus(courseCode string) (*Approval, error)
-	UpdateApprovalState(courseCode string, newState ResultStatus, staffID string, remarks string) error
+	GetApprovalStatus(institutionID int64, courseCode string) (*Approval, error)
+	UpdateApprovalState(institutionID int64, courseCode string, newState ResultStatus, staffID string, remarks string) error
 }

@@ -5,6 +5,7 @@ import "time"
 // Result represents a student's academic performance in a course.
 type Result struct {
 	ID          int       `json:"id" db:"id"`
+	InstitutionID int64   `json:"-" db:"institution_id"`
 	StudentID   string    `json:"student_id" db:"student_id"`
 	CourseCode  string    `json:"course_code" db:"course_code"`
 	Session     string    `json:"session" db:"session"`
@@ -22,8 +23,8 @@ type Result struct {
 // ResultRepository defines the contract for academic result operations.
 type ResultRepository interface {
 	Submit(result *Result) error
-	FindByStudent(studentID string) ([]Result, error)
-	FindByCourse(courseCode string) ([]Result, error)
+	FindByStudent(institutionID int64, studentID string) ([]Result, error)
+	FindByCourse(institutionID int64, courseCode string) ([]Result, error)
 	Update(result *Result) error
-	Delete(id int) error
+	Delete(institutionID int64, id int) error
 }

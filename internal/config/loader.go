@@ -14,6 +14,7 @@ func Load() (*Config, error) {
 		Database:     loadDatabaseConfig(),
 		Auth:         loadAuthConfig(),
 		Notification: loadNotificationConfig(),
+		Tenant:       loadTenantConfig(),
 	}
 
 	if err := Validate(cfg); err != nil {

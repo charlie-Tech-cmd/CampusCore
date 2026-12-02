@@ -5,17 +5,18 @@ import (
 	"net/http"
 	"strconv"
 
+	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 )
 
 // CourseService defines the service contract used by the handler.
 type CourseService interface {
 	CreateCourse(*models.Course) error
-	GetCourse(string) (*models.Course, error)
-	ListCourses() ([]models.Course, error)
-	ListDepartmentCourses(int) ([]models.Course, error)
+	GetCourse(int64, string) (*models.Course, error)
+	ListCourses(int64) ([]models.Course, error)
+	ListDepartmentCourses(int64, int) ([]models.Course, error)
 	UpdateCourse(*models.Course) error
-	DeleteCourse(string) error
+	DeleteCourse(int64, string) error
 }
 
 // CourseHandler handles course endpoints.
@@ -33,6 +34,7 @@ func NewCourseHandler(service CourseService) *CourseHandler {
 // Create creates a new course.
 func (h *CourseHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var course models.Course
+	course.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&course); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -52,7 +54,7 @@ func (h *CourseHandler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *CourseHandler) Get(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 
-	course, err := h.service.GetCourse(code)
+	course, err := h.service.GetCourse(middleware.CurrentInstitutionID(r), code)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -63,7 +65,7 @@ func (h *CourseHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // List returns all courses.
 func (h *CourseHandler) List(w http.ResponseWriter, r *http.Request) {
-	courses, err := h.service.ListCourses()
+	courses, err := h.service.ListCourses(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -82,7 +84,7 @@ func (h *CourseHandler) ListByDepartment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	courses, err := h.service.ListDepartmentCourses(departmentID)
+	courses, err := h.service.ListDepartmentCourses(middleware.CurrentInstitutionID(r), departmentID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -94,6 +96,7 @@ func (h *CourseHandler) ListByDepartment(w http.ResponseWriter, r *http.Request)
 // Update updates a course.
 func (h *CourseHandler) Update(w http.ResponseWriter, r *http.Request) {
 	var course models.Course
+	course.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&course); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -112,7 +115,7 @@ func (h *CourseHandler) Update(w http.ResponseWriter, r *http.Request) {
 func (h *CourseHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 
-	if err := h.service.DeleteCourse(code); err != nil {
+	if err := h.service.DeleteCourse(middleware.CurrentInstitutionID(r), code); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

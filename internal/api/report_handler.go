@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"campuscore/internal/middleware"
 	"campuscore/internal/services"
 )
 
@@ -25,7 +26,7 @@ func (h *ReportHandler) DashboardSummary(
 	r *http.Request,
 ) {
 
-	summary, err := h.service.DashboardSummary()
+	summary, err := h.service.DashboardSummary(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(
 			w,
@@ -45,7 +46,7 @@ func (h *ReportHandler) AdmissionReport(
 	r *http.Request,
 ) {
 
-	report, err := h.service.AdmissionReport()
+	report, err := h.service.AdmissionReport(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(
 			w,

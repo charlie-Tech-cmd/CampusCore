@@ -24,18 +24,18 @@ func (s *FacultyService) CreateFaculty(faculty *models.Faculty) error {
 }
 
 // GetFaculty retrieves a faculty by ID.
-func (s *FacultyService) GetFaculty(id int) (*models.Faculty, error) {
-	return s.repo.FindByID(id)
+func (s *FacultyService) GetFaculty(institutionID int64, id int) (*models.Faculty, error) {
+	return s.repo.FindByID(institutionID, id)
 }
 
 // GetFacultyByCode retrieves a faculty by code.
-func (s *FacultyService) GetFacultyByCode(code string) (*models.Faculty, error) {
-	return s.repo.FindByCode(code)
+func (s *FacultyService) GetFacultyByCode(institutionID int64, code string) (*models.Faculty, error) {
+	return s.repo.FindByCode(institutionID, code)
 }
 
 // ListFaculties retrieves all faculties.
-func (s *FacultyService) ListFaculties() ([]models.Faculty, error) {
-	return s.repo.List()
+func (s *FacultyService) ListFaculties(institutionID int64) ([]models.Faculty, error) {
+	return s.repo.List(institutionID)
 }
 
 // UpdateFaculty updates a faculty.
@@ -44,6 +44,6 @@ func (s *FacultyService) UpdateFaculty(faculty *models.Faculty) error {
 }
 
 // DeleteFaculty removes a faculty.
-func (s *FacultyService) DeleteFaculty(id int) error {
-	return s.repo.Delete(id)
+func (s *FacultyService) DeleteFaculty(institutionID int64, id int) error {
+	return s.repo.Delete(institutionID, id)
 }

@@ -28,20 +28,22 @@ func NewDashboardService(
 }
 
 func (s *DashboardService) GetStudentDashboard(
+	institutionID int64,
 	studentID string,
 ) (*models.StudentDashboard, error) {
 
-	profile, err := s.users.GetProfile(studentID)
+	profile, err := s.users.GetProfile(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
 
-	courses, err := s.enrollments.FindByStudent(studentID)
+	courses, err := s.enrollments.FindByStudent(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
 
 	invoices, err := s.billing.FindOutstandingInvoices(
+		institutionID,
 		studentID,
 		"student",
 	)
@@ -49,12 +51,12 @@ func (s *DashboardService) GetStudentDashboard(
 		return nil, err
 	}
 
-	notifications, err := s.notifications.FindByUser(studentID)
+	notifications, err := s.notifications.FindByUser(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
 
-	results, err := s.results.FindByStudent(studentID)
+	results, err := s.results.FindByStudent(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}

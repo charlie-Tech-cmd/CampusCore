@@ -9,4 +9,5 @@ type Config struct {
 	Database     DatabaseConfig
 	Auth         AuthConfig
 	Notification NotificationConfig
+	Tenant       TenantConfig
 }

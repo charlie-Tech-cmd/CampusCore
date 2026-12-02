@@ -19,11 +19,12 @@ func NewEngine(r models.GovernanceRepository) *Engine {
 
 // ProcessApprovalAdvance moves a result batch forward through the institutional hierarchy.
 func (e *Engine) ProcessApprovalAdvance(
+	institutionID int64,
 	courseCode string,
 	currentActorRole models.UserRole,
 	staffID string,
 ) error {
-	approval, err := e.repo.GetApprovalStatus(courseCode)
+	approval, err := e.repo.GetApprovalStatus(institutionID, courseCode)
 	if err != nil {
 		return fmt.Errorf("failed to check current workflow state: %w", err)
 	}
@@ -87,6 +88,7 @@ func (e *Engine) ProcessApprovalAdvance(
 	}
 
 	return e.repo.UpdateApprovalState(
+		institutionID,
 		courseCode,
 		nextState,
 		staffID,
@@ -97,6 +99,7 @@ func (e *Engine) ProcessApprovalAdvance(
 // ProcessApprovalRejection processes rollback steps while enforcing
 // authorization for the current workflow tier.
 func (e *Engine) ProcessApprovalRejection(
+	institutionID int64,
 	courseCode string,
 	currentActorRole models.UserRole,
 	staffID string,
@@ -110,7 +113,7 @@ func (e *Engine) ProcessApprovalRejection(
 		)
 	}
 
-	approval, err := e.repo.GetApprovalStatus(courseCode)
+	approval, err := e.repo.GetApprovalStatus(institutionID, courseCode)
 	if err != nil {
 		return fmt.Errorf("failed to check current workflow state: %w", err)
 	}
@@ -168,6 +171,7 @@ func (e *Engine) ProcessApprovalRejection(
 	}
 
 	return e.repo.UpdateApprovalState(
+		institutionID,
 		courseCode,
 		targetBackwardState,
 		staffID,

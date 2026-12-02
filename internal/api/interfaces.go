@@ -8,13 +8,14 @@ import (
 
 type AcademicService interface {
 	RegisterCourse(
+		institutionID int64,
 		studentID string,
 		courseCode string,
 		session string,
 		semester string,
 	) error
 
-	GetStudentProfile(studentID string) (*models.User, error)
+	GetStudentProfile(institutionID int64, studentID string) (*models.User, error)
 
 	UpdateStudentProfile(profile *models.User) error
 }
@@ -35,12 +36,14 @@ type PaymentService interface {
 
 type GovernanceEngine interface {
 	ProcessApprovalAdvance(
+		institutionID int64,
 		courseCode string,
 		role models.UserRole,
 		staffID string,
 	) error
 
 	ProcessApprovalRejection(
+		institutionID int64,
 		courseCode string,
 		role models.UserRole,
 		staffID string,

@@ -40,11 +40,12 @@ func NewTranscriptService(
 
 // GenerateTranscript generates a complete transcript for a student.
 func (s *TranscriptService) GenerateTranscript(
+	institutionID int64,
 	studentID string,
 ) (*models.Transcript, error) {
 
 	// Verify student exists.
-	student, err := s.users.FindByID(studentID)
+	student, err := s.users.FindByID(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,14 +55,14 @@ func (s *TranscriptService) GenerateTranscript(
 	var facultyName string
 
 	if student.DepartmentID > 0 {
-		department, err := s.departments.FindByID(student.DepartmentID)
+		department, err := s.departments.FindByID(institutionID, student.DepartmentID)
 		if err != nil {
 			return nil, err
 		}
 
 		departmentName = department.Name
 
-		faculty, err := s.faculties.FindByID(department.FacultyID)
+		faculty, err := s.faculties.FindByID(institutionID, department.FacultyID)
 		if err != nil {
 			return nil, err
 		}
@@ -70,7 +71,7 @@ func (s *TranscriptService) GenerateTranscript(
 	}
 
 	// Retrieve student's results.
-	results, err := s.results.FindByStudent(studentID)
+	results, err := s.results.FindByStudent(institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +103,7 @@ func (s *TranscriptService) GenerateTranscript(
 	classification := academic.ClassifyDegree(cgpa)
 
 	// Build semester transcript.
-	semesters, err := s.buildSemesterTranscripts(results)
+	semesters, err := s.buildSemesterTranscripts(institutionID, results)
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +134,7 @@ func (s *TranscriptService) GenerateTranscript(
 
 // buildSemesterTranscripts groups results into semester transcripts.
 func (s *TranscriptService) buildSemesterTranscripts(
+	institutionID int64,
 	results []models.Result,
 ) ([]models.SemesterTranscript, error) {
 
@@ -140,7 +142,7 @@ func (s *TranscriptService) buildSemesterTranscripts(
 
 	for _, result := range results {
 
-		course, err := s.courses.FindByCode(result.CourseCode)
+		course, err := s.courses.FindByCode(institutionID, result.CourseCode)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"failed to find course %s: %w",

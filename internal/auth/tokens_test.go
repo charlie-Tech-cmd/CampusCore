@@ -68,7 +68,7 @@ func TestGenerateTokenUniqueness(t *testing.T) {
 func TestCreateSession(t *testing.T) {
 	sm := NewSessionManager()
 
-	token, err := sm.CreateSession("STU001", "student")
+	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -99,7 +99,7 @@ func TestCreateSession(t *testing.T) {
 func TestValidateSession(t *testing.T) {
 	sm := NewSessionManager()
 
-	token, err := sm.CreateSession("STU001", "student")
+	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestValidateSession_InvalidToken(t *testing.T) {
 func TestRevokeSession(t *testing.T) {
 	sm := NewSessionManager()
 
-	token, err := sm.CreateSession("STU001", "student")
+	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestRevokeSession(t *testing.T) {
 func TestExpiredSession(t *testing.T) {
 	sm := NewSessionManager()
 
-	token, err := sm.CreateSession("STU001", "student")
+	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestExpiredSession(t *testing.T) {
 func TestValidateSessionExtendsExpiration(t *testing.T) {
 	sm := NewSessionManager()
 
-	token, err := sm.CreateSession("STU001", "student")
+	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

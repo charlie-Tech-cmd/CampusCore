@@ -87,6 +87,7 @@ func (h *StudentHandler) RegisterCourse(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := h.academicService.RegisterCourse(
+		middleware.CurrentInstitutionID(r),
 		session.UserID,
 		req.CourseCode,
 		req.Session,
@@ -131,6 +132,7 @@ func (h *StudentHandler) SubmitTicket(w http.ResponseWriter, r *http.Request) {
 
 	ticket := &models.SupportTicket{
 		StudentID: session.UserID,
+		InstitutionID: session.InstitutionID,
 		Category:  req.Category,
 		Subject:   req.Subject,
 		Message:   req.Message,
@@ -166,7 +168,7 @@ func (h *StudentHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	profile, err := h.academicService.GetStudentProfile(session.UserID)
+	profile, err := h.academicService.GetStudentProfile(session.InstitutionID, session.UserID)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error": err.Error(),
@@ -204,12 +206,13 @@ func (h *StudentHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	profile := &models.User{
-		ID:         session.UserID,
-		Surname:    req.Surname,
-		FirstName:  req.FirstName,
-		MiddleName: req.MiddleName,
-		Email:      req.Email,
-		Phone:      req.Phone,
+		ID:            session.UserID,
+		InstitutionID: session.InstitutionID,
+		Surname:       req.Surname,
+		FirstName:     req.FirstName,
+		MiddleName:    req.MiddleName,
+		Email:         req.Email,
+		Phone:         req.Phone,
 	}
 
 	if err := h.academicService.UpdateStudentProfile(profile); err != nil {

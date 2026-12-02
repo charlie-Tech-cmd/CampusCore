@@ -19,7 +19,7 @@ func NewPostgresReportRepository(
 	}
 }
 
-func (r *PostgresReportRepository) GetDashboardSummary() (
+func (r *PostgresReportRepository) GetDashboardSummary(institutionID int64) (
 	*models.DashboardSummary,
 	error,
 ) {
@@ -29,8 +29,8 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 	err := r.db.QueryRow(`
 		SELECT COUNT(*)
 		FROM users
-		WHERE role = 'student'
-	`).Scan(&summary.TotalStudents)
+		WHERE institution_id = $1 AND role = 'student'
+	`, institutionID).Scan(&summary.TotalStudents)
 
 	if err != nil {
 		return nil, err
@@ -39,7 +39,8 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 	err = r.db.QueryRow(`
 	SELECT COUNT(*)
 	FROM admission_applications
-`).Scan(&summary.TotalApplicants)
+	WHERE institution_id = $1
+`, institutionID).Scan(&summary.TotalApplicants)
 
 	if err != nil {
 		return nil, err
@@ -48,7 +49,8 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 	err = r.db.QueryRow(`
 	SELECT COUNT(*)
 	FROM departments
-`).Scan(&summary.TotalDepartments)
+	WHERE institution_id = $1
+`, institutionID).Scan(&summary.TotalDepartments)
 
 	if err != nil {
 		return nil, err
@@ -57,7 +59,8 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 	err = r.db.QueryRow(`
 	SELECT COUNT(*)
 	FROM courses
-`).Scan(&summary.TotalCourses)
+	WHERE institution_id = $1
+`, institutionID).Scan(&summary.TotalCourses)
 
 	if err != nil {
 		return nil, err
@@ -66,8 +69,8 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 	err = r.db.QueryRow(`
 	SELECT COALESCE(AVG(gp), 0)
 	FROM results
-	WHERE gp IS NOT NULL
-`).Scan(&summary.AverageCGPA)
+	WHERE institution_id = $1 AND gp IS NOT NULL
+`, institutionID).Scan(&summary.AverageCGPA)
 
 	if err != nil {
 		return nil, err
@@ -76,7 +79,7 @@ func (r *PostgresReportRepository) GetDashboardSummary() (
 
 }
 
-func (r *PostgresReportRepository) GetAdmissionReport() (
+func (r *PostgresReportRepository) GetAdmissionReport(institutionID int64) (
 	*models.AdmissionReport,
 	error,
 ) {

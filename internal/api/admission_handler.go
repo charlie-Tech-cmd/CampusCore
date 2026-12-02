@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 	"campuscore/internal/services"
 )
@@ -33,6 +34,7 @@ func (h *AdmissionHandler) SubmitApplication(
 	}
 
 	var application models.AdmissionApplication
+	application.InstitutionID = middleware.CurrentInstitutionID(r)
 
 	if err := json.NewDecoder(r.Body).Decode(&application); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -53,7 +55,7 @@ func (h *AdmissionHandler) ListApplications(
 	r *http.Request,
 ) {
 
-	applications, err := h.service.ListApplications()
+	applications, err := h.service.ListApplications(middleware.CurrentInstitutionID(r))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -71,7 +73,7 @@ func (h *AdmissionHandler) GetApplication(
 
 	number := r.URL.Query().Get("application_no")
 
-	application, err := h.service.GetApplication(number)
+	application, err := h.service.GetApplication(middleware.CurrentInstitutionID(r), number)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -89,7 +91,7 @@ func (h *AdmissionHandler) ApproveApplication(
 
 	number := r.FormValue("application_no")
 
-	if err := h.service.ApproveApplication(number); err != nil {
+	if err := h.service.ApproveApplication(middleware.CurrentInstitutionID(r), number); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -105,7 +107,7 @@ func (h *AdmissionHandler) RejectApplication(
 
 	number := r.FormValue("application_no")
 
-	if err := h.service.RejectApplication(number); err != nil {
+	if err := h.service.RejectApplication(middleware.CurrentInstitutionID(r), number); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

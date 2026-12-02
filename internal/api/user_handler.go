@@ -34,7 +34,13 @@ func (h *UserHandler) GetProfile(
 		return
 	}
 
-	profile, err := h.service.GetProfile(userID)
+	institutionID := middleware.CurrentInstitutionID(r)
+	if institutionID <= 0 {
+		http.Error(w, "institution context is required", http.StatusNotFound)
+		return
+	}
+
+	profile, err := h.service.GetProfile(institutionID, userID)
 	if err != nil {
 		http.Error(
 			w,
@@ -92,12 +98,13 @@ func (h *UserHandler) UpdateProfile(
 	}
 
 	user := models.User{
-		ID:         userID,
-		Surname:    request.Surname,
-		FirstName:  request.FirstName,
-		MiddleName: request.MiddleName,
-		Email:      request.Email,
-		Phone:      request.Phone,
+		ID:            userID,
+		InstitutionID: middleware.CurrentInstitutionID(r),
+		Surname:       request.Surname,
+		FirstName:     request.FirstName,
+		MiddleName:    request.MiddleName,
+		Email:         request.Email,
+		Phone:         request.Phone,
 	}
 
 	if err := h.service.UpdateProfile(&user); err != nil {

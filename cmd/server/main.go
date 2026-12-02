@@ -30,7 +30,7 @@ func main() {
 	}
 
 	// Build the HTTP server and background workers.
-	server, worker := newServer(dbContainer.Pool, cfg.Server, cfg.Auth)
+	server, worker := newServer(dbContainer.Pool, cfg.Server, cfg.Auth, cfg.Tenant, cfg.Environment)
 
 	// Stop the worker with a bounded deadline before closing the database.
 	defer func() {

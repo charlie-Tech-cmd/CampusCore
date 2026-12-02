@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"campuscore/internal/auth"
+	"campuscore/internal/middleware"
 )
 
 // RefreshHandler issues a new access token from a valid refresh token.
@@ -61,10 +62,15 @@ func (h *RefreshHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if institutionID := middleware.CurrentInstitutionID(r); institutionID <= 0 || institutionID != claims.InstitutionID {
+		http.Error(w, "Invalid or expired refresh token", http.StatusUnauthorized)
+		return
+	}
 
 	accessToken, err := auth.GenerateAccessToken(
 		claims.UserID,
 		claims.Role,
+		claims.InstitutionID,
 	)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

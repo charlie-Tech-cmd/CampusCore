@@ -17,6 +17,7 @@ const (
 // Notification represents a user notification stored in the system.
 type Notification struct {
 	ID        int              `json:"id" db:"id"`
+	InstitutionID int64        `json:"-" db:"institution_id"`
 	UserID    string           `json:"user_id" db:"user_id"`
 	Title     string           `json:"title" db:"title"`
 	Message   string           `json:"message" db:"message"`
@@ -28,8 +29,8 @@ type Notification struct {
 // NotificationRepository defines notification persistence.
 type NotificationRepository interface {
 	Create(notification *Notification) error
-	FindByUser(userID string) ([]Notification, error)
-	MarkAsRead(id int) error
-	MarkAllAsRead(userID string) error
-	Delete(id int) error
+	FindByUser(institutionID int64, userID string) ([]Notification, error)
+	MarkAsRead(institutionID int64, id int) error
+	MarkAllAsRead(institutionID int64, userID string) error
+	Delete(institutionID int64, id int) error
 }

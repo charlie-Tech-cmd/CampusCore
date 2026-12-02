@@ -17,6 +17,7 @@ const (
 // FeeStructure defines the fees for a department and level.
 type FeeStructure struct {
 	ID             int     `json:"id"`
+	InstitutionID  int64   `json:"-"`
 	DepartmentID   int     `json:"department_id"`
 	Level          int     `json:"level"`
 	FeeType        string  `json:"fee_type"` // e.g. "school_fees", "faculty_levy"
@@ -27,6 +28,7 @@ type FeeStructure struct {
 // FeePayment stores a student's payment record.
 type FeePayment struct {
 	ID               int       `json:"id"`
+	InstitutionID    int64     `json:"-"`
 	StudentID        string    `json:"student_id"`
 	GatewayReference string    `json:"gateway_reference"` // Unique payment reference.
 	AmountPaid       float64   `json:"amount_paid"`
@@ -39,6 +41,7 @@ type FeePayment struct {
 // StudentClearance tracks a student's clearance progress.
 type StudentClearance struct {
 	ID            int             `json:"id"`
+	InstitutionID int64           `json:"-"`
 	StudentID     string          `json:"student_id"`
 	OfficeID      int             `json:"office_id"`
 	OfficeName    string          `json:"office_name,omitempty"` // Filled when joined with offices.
@@ -50,6 +53,7 @@ type StudentClearance struct {
 // SupportTicket represents a student support request.
 type SupportTicket struct {
 	ID         int       `json:"id"`
+	InstitutionID int64  `json:"-"`
 	StudentID  string    `json:"student_id"`
 	Category   string    `json:"category"` // "fees", "registration", "biodata", "general"
 	Status     string    `json:"status"`   // "open", "resolved"

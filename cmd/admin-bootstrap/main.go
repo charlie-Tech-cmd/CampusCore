@@ -55,12 +55,22 @@ func connectPostgres(cfg config.DatabaseConfig) (*sql.DB, error) {
 }
 
 func createAdmin(db *sql.DB, id, firstName, surname, email string) error {
+	var institutionID int64
+	err := db.QueryRow(
+		`SELECT id FROM institutions WHERE slug = $1 AND is_active = TRUE`,
+		"campuscore-demo-university",
+	).Scan(&institutionID)
+	if err != nil {
+		return fmt.Errorf("resolving bootstrap institution: %w", err)
+	}
+
 	var exists bool
 
-	err := db.QueryRow(
+	err = db.QueryRow(
 		`SELECT EXISTS(
-			SELECT 1 FROM users WHERE id = $1 OR email = $2
+			SELECT 1 FROM users WHERE institution_id = $1 AND (id = $2 OR email = $3)
 		)`,
+		institutionID,
 		id,
 		email,
 	).Scan(&exists)
@@ -99,13 +109,15 @@ func createAdmin(db *sql.DB, id, firstName, surname, email string) error {
 		context.Background(),
 		`INSERT INTO users (
 			id,
+			institution_id,
 			surname,
 			first_name,
 			email,
 			password_hash,
 			role
-		) VALUES ($1, $2, $3, $4, $5, $6)`,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		id,
+		institutionID,
 		surname,
 		firstName,
 		email,

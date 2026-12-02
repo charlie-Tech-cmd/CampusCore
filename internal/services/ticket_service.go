@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
 
 // TicketService handles support tickets.
@@ -28,6 +29,10 @@ func (s *TicketService) SubmitHelpdeskTicket(
 
 	if ticket == nil {
 		return errors.New("ticket is required")
+	}
+	institutionID, ok := tenant.InstitutionID(ctx)
+	if !ok || ticket.InstitutionID != institutionID {
+		return errors.New("ticket institution does not match request context")
 	}
 
 	// Clean the input.

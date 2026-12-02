@@ -9,7 +9,7 @@ import (
 )
 
 type TranscriptManager interface {
-	GenerateTranscript(string) (*models.Transcript, error)
+	GenerateTranscript(int64, string) (*models.Transcript, error)
 }
 
 type TranscriptHandler struct {
@@ -46,7 +46,7 @@ func (h *TranscriptHandler) Student(
 		return
 	}
 
-	transcript, err := h.service.GenerateTranscript(studentID)
+	transcript, err := h.service.GenerateTranscript(middleware.CurrentInstitutionID(r), studentID)
 	if err != nil {
 		http.Error(
 			w,

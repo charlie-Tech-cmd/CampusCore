@@ -114,6 +114,7 @@ func TestAdvanceApproval_InvalidJSON(t *testing.T) {
 func TestAdvanceApproval_GovernanceError(t *testing.T) {
 	engine := &mockGovernanceEngine{
 		processApprovalAdvanceFunc: func(
+			_ int64,
 			course string,
 			role models.UserRole,
 			user string,
@@ -135,8 +136,9 @@ func TestAdvanceApproval_GovernanceError(t *testing.T) {
 	)
 
 	session := &auth.Session{
-		UserID: "L001",
-		Role:   "lecturer",
+		UserID:        "L001",
+		Role:          "lecturer",
+		InstitutionID: 1,
 	}
 
 	ctx := context.WithValue(
@@ -162,6 +164,7 @@ func TestAdvanceApproval_GovernanceError(t *testing.T) {
 func TestAdvanceApproval_Success(t *testing.T) {
 	engine := &mockGovernanceEngine{
 		processApprovalAdvanceFunc: func(
+			_ int64,
 			course string,
 			role models.UserRole,
 			user string,
@@ -196,8 +199,9 @@ func TestAdvanceApproval_Success(t *testing.T) {
 	)
 
 	session := &auth.Session{
-		UserID: "L001",
-		Role:   "lecturer",
+		UserID:        "L001",
+		Role:          "lecturer",
+		InstitutionID: 1,
 	}
 
 	ctx := context.WithValue(
@@ -309,6 +313,7 @@ func TestRejectApproval_InvalidJSON(t *testing.T) {
 func TestRejectApproval_GovernanceError(t *testing.T) {
 	engine := &mockGovernanceEngine{
 		processApprovalRejectionFunc: func(
+			_ int64,
 			course string,
 			role models.UserRole,
 			user string,
@@ -332,8 +337,9 @@ func TestRejectApproval_GovernanceError(t *testing.T) {
 	)
 
 	session := &auth.Session{
-		UserID: "L001",
-		Role:   "lecturer",
+		UserID:        "L001",
+		Role:          "lecturer",
+		InstitutionID: 1,
 	}
 
 	ctx := context.WithValue(
@@ -360,6 +366,7 @@ func TestRejectApproval_GovernanceError(t *testing.T) {
 func TestRejectApproval_Success(t *testing.T) {
 	engine := &mockGovernanceEngine{
 		processApprovalRejectionFunc: func(
+			_ int64,
 			course string,
 			role models.UserRole,
 			user string,
@@ -400,8 +407,9 @@ func TestRejectApproval_Success(t *testing.T) {
 	)
 
 	session := &auth.Session{
-		UserID: "L001",
-		Role:   "lecturer",
+		UserID:        "L001",
+		Role:          "lecturer",
+		InstitutionID: 1,
 	}
 
 	ctx := context.WithValue(

@@ -5,12 +5,12 @@ import "testing"
 func TestAccessAndRefreshTokens(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret-for-jwt")
 
-	accessToken, err := GenerateAccessToken("STU001", "student")
+	accessToken, err := GenerateAccessToken("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to generate access token: %v", err)
 	}
 
-	refreshToken, err := GenerateRefreshToken("STU001", "student")
+	refreshToken, err := GenerateRefreshToken("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to generate refresh token: %v", err)
 	}
@@ -30,6 +30,9 @@ func TestAccessAndRefreshTokens(t *testing.T) {
 
 	if accessClaims.Role != "student" {
 		t.Fatalf("expected role student, got %q", accessClaims.Role)
+	}
+	if accessClaims.InstitutionID != 1 {
+		t.Fatalf("expected institution ID 1, got %d", accessClaims.InstitutionID)
 	}
 
 	refreshClaims, err := ValidateRefreshToken(refreshToken)
@@ -53,12 +56,12 @@ func TestAccessAndRefreshTokens(t *testing.T) {
 func TestTokenTypesCannotBeUsedInterchangeably(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret-for-jwt")
 
-	accessToken, err := GenerateAccessToken("STU001", "student")
+	accessToken, err := GenerateAccessToken("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to generate access token: %v", err)
 	}
 
-	refreshToken, err := GenerateRefreshToken("STU001", "student")
+	refreshToken, err := GenerateRefreshToken("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to generate refresh token: %v", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 	"campuscore/internal/services"
+	"campuscore/internal/tenant"
 )
 
 type attendanceRepositorySpy struct {
@@ -20,7 +21,7 @@ type attendanceRepositorySpy struct {
 	recordByID          *models.Attendance
 }
 
-func (r *attendanceRepositorySpy) FindByID(int) (*models.Attendance, error) {
+func (r *attendanceRepositorySpy) FindByID(int64, int) (*models.Attendance, error) {
 	return r.recordByID, nil
 }
 
@@ -28,21 +29,21 @@ func (r *attendanceRepositorySpy) Create(*models.Attendance) error {
 	return nil
 }
 
-func (r *attendanceRepositorySpy) GetAll() ([]models.Attendance, error) {
+func (r *attendanceRepositorySpy) GetAll(int64) ([]models.Attendance, error) {
 	return nil, nil
 }
 
-func (r *attendanceRepositorySpy) GetByStudent(studentID string) ([]models.Attendance, error) {
+func (r *attendanceRepositorySpy) GetByStudent(_ int64, studentID string) ([]models.Attendance, error) {
 	r.studentQueryCalled = true
 	r.requestedStudentID = studentID
 	return []models.Attendance{}, nil
 }
 
-func (r *attendanceRepositorySpy) GetByCourse(string) ([]models.Attendance, error) {
+func (r *attendanceRepositorySpy) GetByCourse(int64, string) ([]models.Attendance, error) {
 	return nil, nil
 }
 
-func (r *attendanceRepositorySpy) GetByLecturer(lecturerID string) ([]models.Attendance, error) {
+func (r *attendanceRepositorySpy) GetByLecturer(_ int64, lecturerID string) ([]models.Attendance, error) {
 	r.requestedLecturerID = lecturerID
 	return nil, nil
 }
@@ -51,7 +52,7 @@ func (r *attendanceRepositorySpy) Update(*models.Attendance) error {
 	return nil
 }
 
-func (r *attendanceRepositorySpy) Delete(int) error {
+func (r *attendanceRepositorySpy) Delete(int64, int) error {
 	return nil
 }
 
@@ -68,8 +69,9 @@ func attendanceRequestForRole(path, userID, role string) *http.Request {
 	ctx := context.WithValue(
 		req.Context(),
 		middleware.UserContextKey,
-		&auth.Session{UserID: userID, Role: role},
+		&auth.Session{UserID: userID, Role: role, InstitutionID: 1},
 	)
+	ctx = tenant.WithInstitutionID(ctx, 1)
 	return req.WithContext(ctx)
 }
 

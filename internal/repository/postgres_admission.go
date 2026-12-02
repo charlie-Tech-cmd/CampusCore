@@ -32,6 +32,7 @@ func (r *PostgresAdmissionRepository) SubmitApplication(
 }
 
 func (r *PostgresAdmissionRepository) FindByApplicationNo(
+	institutionID int64,
 	applicationNo string,
 ) (*models.AdmissionApplication, error) {
 
@@ -41,12 +42,13 @@ func (r *PostgresAdmissionRepository) FindByApplicationNo(
 	return nil, sql.ErrNoRows
 }
 
-func (r *PostgresAdmissionRepository) ListApplications() ([]models.AdmissionApplication, error) {
+func (r *PostgresAdmissionRepository) ListApplications(institutionID int64) ([]models.AdmissionApplication, error) {
 
 	return []models.AdmissionApplication{}, nil
 }
 
 func (r *PostgresAdmissionRepository) ApproveApplication(
+	institutionID int64,
 	applicationNo string,
 ) error {
 
@@ -61,6 +63,7 @@ func (r *PostgresAdmissionRepository) ApproveApplication(
 }
 
 func (r *PostgresAdmissionRepository) RejectApplication(
+	institutionID int64,
 	applicationNo string,
 ) error {
 

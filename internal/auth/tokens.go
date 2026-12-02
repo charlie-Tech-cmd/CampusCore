@@ -10,9 +10,10 @@ import (
 
 // Session represents an active authenticated user state inside application RAM
 type Session struct {
-	UserID    string
-	Role      string
-	ExpiresAt time.Time
+	UserID        string
+	Role          string
+	InstitutionID int64
+	ExpiresAt     time.Time
 }
 
 // SessionManager coordinates internal state controls with a thread-safe mutex lock
@@ -41,7 +42,11 @@ func (sm *SessionManager) GenerateToken() (string, error) {
 }
 
 // CreateSession generates a session attached to a token, establishing an active state
-func (sm *SessionManager) CreateSession(userID string, role string) (string, error) {
+func (sm *SessionManager) CreateSession(userID string, role string, institutionID int64) (string, error) {
+	if institutionID <= 0 {
+		return "", errors.New("institution ID must be positive")
+	}
+
 	token, err := sm.GenerateToken()
 	if err != nil {
 		return "", err
@@ -54,6 +59,7 @@ func (sm *SessionManager) CreateSession(userID string, role string) (string, err
 	sm.sessions[token] = Session{
 		UserID:    userID,
 		Role:      role,
+		InstitutionID: institutionID,
 		ExpiresAt: time.Now().Add(sm.duration),
 	}
 

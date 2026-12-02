@@ -10,6 +10,7 @@ import (
 
 type BillingManager interface {
 	GenerateInvoice(
+		institutionID int64,
 		ownerID string,
 		ownerType string,
 		feeType string,
@@ -47,6 +48,9 @@ func (s *AdmissionService) SubmitApplication(
 	if application == nil {
 		return errors.New("application is required")
 	}
+	if application.InstitutionID <= 0 {
+		return errors.New("institution ID is required")
+	}
 
 	application.ApplicationNo = strings.TrimSpace(application.ApplicationNo)
 	application.ApplicantName = strings.TrimSpace(application.ApplicantName)
@@ -77,6 +81,7 @@ func (s *AdmissionService) SubmitApplication(
 
 // GetApplication retrieves an application.
 func (s *AdmissionService) GetApplication(
+	institutionID int64,
 	applicationNo string,
 ) (*models.AdmissionApplication, error) {
 
@@ -86,20 +91,21 @@ func (s *AdmissionService) GetApplication(
 		return nil, errors.New("application number is required")
 	}
 
-	return s.repo.FindByApplicationNo(applicationNo)
+	return s.repo.FindByApplicationNo(institutionID, applicationNo)
 }
 
 // ListApplications returns all applications.
-func (s *AdmissionService) ListApplications() (
+func (s *AdmissionService) ListApplications(institutionID int64) (
 	[]models.AdmissionApplication,
 	error,
 ) {
 
-	return s.repo.ListApplications()
+	return s.repo.ListApplications(institutionID)
 }
 
 // ApproveApplication approves an application.
 func (s *AdmissionService) ApproveApplication(
+	institutionID int64,
 	applicationNo string,
 ) error {
 
@@ -109,18 +115,19 @@ func (s *AdmissionService) ApproveApplication(
 		return errors.New("application number is required")
 	}
 
-	err := s.repo.ApproveApplication(applicationNo)
+	err := s.repo.ApproveApplication(institutionID, applicationNo)
 	if err != nil {
 		return err
 	}
 
-	application, err := s.repo.FindByApplicationNo(applicationNo)
+	application, err := s.repo.FindByApplicationNo(institutionID, applicationNo)
 	if err != nil {
 		return err
 	}
 
 	if s.billing != nil {
 		err := s.billing.GenerateInvoice(
+			institutionID,
 			application.ApplicationNo,
 			"applicant",
 			"acceptance_fee",
@@ -137,6 +144,7 @@ func (s *AdmissionService) ApproveApplication(
 
 		if s.notification != nil {
 			if err := s.notification.NotifyAdmissionApproved(
+				institutionID,
 				application.Email,
 			); err != nil {
 				return err
@@ -150,6 +158,7 @@ func (s *AdmissionService) ApproveApplication(
 
 // RejectApplication rejects an application.
 func (s *AdmissionService) RejectApplication(
+	institutionID int64,
 	applicationNo string,
 ) error {
 
@@ -159,5 +168,5 @@ func (s *AdmissionService) RejectApplication(
 		return errors.New("application number is required")
 	}
 
-	return s.repo.RejectApplication(applicationNo)
+	return s.repo.RejectApplication(institutionID, applicationNo)
 }

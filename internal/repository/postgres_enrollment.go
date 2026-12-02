@@ -29,6 +29,7 @@ func (r *PostgresEnrollmentRepository) Register(
 ) error {
 	query := `
         INSERT INTO student_courses (
+            institution_id,
             student_id,
             course_code,
             session_id,
@@ -37,17 +38,20 @@ func (r *PostgresEnrollmentRepository) Register(
         SELECT
             $1,
             $2,
+            $3,
             id,
-            $5
+            $6
         FROM academic_sessions
-        WHERE session_name = $3
-          AND semester = $4
+        WHERE institution_id = $1
+          AND session_name = $4
+          AND semester = $5
           AND registration_open = true
           AND is_active = true;
     `
 
 	result, err := r.db.Exec(
 		query,
+		enrollment.InstitutionID,
 		enrollment.StudentID,
 		enrollment.CourseCode,
 		enrollment.Session,
@@ -84,10 +88,11 @@ func (r *PostgresEnrollmentRepository) Register(
 }
 
 // FindByStudent returns every enrollment belonging to a student.
-func (r *PostgresEnrollmentRepository) FindByStudent(studentID string) ([]models.Enrollment, error) {
+func (r *PostgresEnrollmentRepository) FindByStudent(institutionID int64, studentID string) ([]models.Enrollment, error) {
 	query := `
 SELECT
     sc.id,
+    sc.institution_id,
     sc.student_id,
     sc.course_code,
     c.credit_units,
@@ -98,14 +103,14 @@ SELECT
     sc.registered_at
 			FROM student_courses sc
 		JOIN courses c
-			ON c.code = sc.course_code
+			ON c.code = sc.course_code AND c.institution_id = sc.institution_id
 		JOIN academic_sessions asess
-			ON asess.id = sc.session_id
-		WHERE sc.student_id = $1
+			ON asess.id = sc.session_id AND asess.institution_id = sc.institution_id
+		WHERE sc.institution_id = $1 AND sc.student_id = $2
 		ORDER BY sc.registered_at DESC;
 	`
 
-	rows, err := r.db.Query(query, studentID)
+	rows, err := r.db.Query(query, institutionID, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +123,7 @@ SELECT
 
 		if err := rows.Scan(
 			&e.ID,
+			&e.InstitutionID,
 			&e.StudentID,
 			&e.CourseCode,
 			&e.CreditUnits,
@@ -136,10 +142,11 @@ SELECT
 }
 
 // FindByCourse returns all students enrolled in a course.
-func (r *PostgresEnrollmentRepository) FindByCourse(courseCode string) ([]models.Enrollment, error) {
+func (r *PostgresEnrollmentRepository) FindByCourse(institutionID int64, courseCode string) ([]models.Enrollment, error) {
 	query := `
 SELECT
     sc.id,
+    sc.institution_id,
     sc.student_id,
     sc.course_code,
     c.credit_units,
@@ -150,14 +157,14 @@ SELECT
     sc.registered_at
 	FROM student_courses sc
 		JOIN courses c
-		ON c.code = sc.course_code
+		ON c.code = sc.course_code AND c.institution_id = sc.institution_id
 		JOIN academic_sessions asess
-		ON asess.id = sc.session_id
-		WHERE sc.course_code = $1
+		ON asess.id = sc.session_id AND asess.institution_id = sc.institution_id
+		WHERE sc.institution_id = $1 AND sc.course_code = $2
 		ORDER BY sc.registered_at DESC;
 	`
 
-	rows, err := r.db.Query(query, courseCode)
+	rows, err := r.db.Query(query, institutionID, courseCode)
 	if err != nil {
 		return nil, err
 	}
@@ -170,6 +177,7 @@ SELECT
 
 		if err := rows.Scan(
 			&e.ID,
+			&e.InstitutionID,
 			&e.StudentID,
 			&e.CourseCode,
 			&e.CreditUnits,
@@ -190,23 +198,27 @@ SELECT
 // UpdateStatus updates an enrollment status.
 
 func (r *PostgresEnrollmentRepository) UpdateStatus(
+	institutionID int64,
 	studentID, courseCode, session, semester, status string,
 ) error {
 	query := `
 		UPDATE student_courses
-		SET status = $5
-		WHERE student_id = $1
-		  AND course_code = $2
+		SET status = $6
+		WHERE institution_id = $1
+		  AND student_id = $2
+		  AND course_code = $3
 		  AND session_id = (
 		      SELECT id
 		      FROM academic_sessions
-		      WHERE session_name = $3
-		        AND semester = $4
+		      WHERE institution_id = $1
+		        AND session_name = $4
+		        AND semester = $5
 		  );
 	`
 
 	result, err := r.db.Exec(
 		query,
+		institutionID,
 		studentID,
 		courseCode,
 		session,
@@ -230,6 +242,7 @@ func (r *PostgresEnrollmentRepository) UpdateStatus(
 
 // Delete removes an enrollment.
 func (r *PostgresEnrollmentRepository) Delete(
+	institutionID int64,
 	studentID,
 	courseCode,
 	session,
@@ -237,18 +250,21 @@ func (r *PostgresEnrollmentRepository) Delete(
 ) error {
 	query := `
         DELETE FROM student_courses
-        WHERE student_id = $1
-          AND course_code = $2
+        WHERE institution_id = $1
+          AND student_id = $2
+          AND course_code = $3
           AND session_id = (
               SELECT id
               FROM academic_sessions
-              WHERE session_name = $3
-                AND semester = $4
+              WHERE institution_id = $1
+                AND session_name = $4
+                AND semester = $5
           );
     `
 
 	result, err := r.db.Exec(
 		query,
+		institutionID,
 		studentID,
 		courseCode,
 		session,

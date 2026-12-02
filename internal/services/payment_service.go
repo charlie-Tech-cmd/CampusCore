@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
 
 var ErrPaymentVerifierUnavailable = errors.New("payment verification is not configured")
@@ -49,6 +50,10 @@ func (s *PaymentService) ProcessPayment(
 	if s.verifier == nil {
 		return ErrPaymentVerifierUnavailable
 	}
+	institutionID, ok := tenant.InstitutionID(ctx)
+	if !ok {
+		return errors.New("institution context is required")
+	}
 
 	exists, err := s.repo.CheckPaymentExists(ctx, gatewayRef)
 	if err != nil {
@@ -68,6 +73,7 @@ func (s *PaymentService) ProcessPayment(
 	}
 
 	payment = &models.FeePayment{
+		InstitutionID:    institutionID,
 		StudentID:        strings.TrimSpace(payment.StudentID),
 		GatewayReference: strings.TrimSpace(payment.GatewayReference),
 		AmountPaid:       payment.AmountPaid,
@@ -93,6 +99,7 @@ func (s *PaymentService) ProcessPayment(
 
 	if s.notification != nil {
 		if err := s.notification.NotifyPayment(
+			institutionID,
 			payment.StudentID,
 			payment.AmountPaid,
 		); err != nil {

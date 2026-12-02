@@ -22,6 +22,7 @@ func NewAcademicService(db *sql.DB) *AcademicService {
 
 // RegisterCourse validates and processes a student course enrollment request safely.
 func (s *AcademicService) RegisterCourse(
+	institutionID int64,
 	studentID string,
 	courseCode string,
 	session string,
@@ -46,11 +47,11 @@ func (s *AcademicService) RegisterCourse(
         current_enrolled,
         semester
     FROM courses
-    WHERE code = $1
+    WHERE institution_id = $1 AND code = $2
     FOR UPDATE;
 `
 
-	err = tx.QueryRow(courseQuery, courseCode).Scan(
+	err = tx.QueryRow(courseQuery, institutionID, courseCode).Scan(
 		&creditUnits,
 		&level,
 		&maxCapacity,
@@ -90,11 +91,11 @@ func (s *AcademicService) RegisterCourse(
 	studentQuery := `
 		SELECT level
 		FROM users
-		WHERE id = $1
+		WHERE institution_id = $1
+		  AND id = $2
 		  AND role = 'student';
 	`
-
-	err = tx.QueryRow(studentQuery, studentID).Scan(&studentLevel)
+	err = tx.QueryRow(studentQuery, institutionID, studentID).Scan(&studentLevel)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return errors.New(
@@ -121,16 +122,18 @@ func (s *AcademicService) RegisterCourse(
 	loadQuery := `
 		SELECT COALESCE(SUM(c.credit_units), 0)
 		FROM student_courses sc
-		JOIN courses c ON sc.course_code = c.code
-		JOIN academic_sessions a ON sc.session_id = a.id
-		WHERE sc.student_id = $1
-		  AND a.session_name = $2
-		  AND a.semester = $3
+		JOIN courses c ON sc.course_code = c.code AND c.institution_id = sc.institution_id
+		JOIN academic_sessions a ON sc.session_id = a.id AND a.institution_id = sc.institution_id
+		WHERE sc.institution_id = $1
+		  AND sc.student_id = $2
+		  AND a.session_name = $3
+		  AND a.semester = $4
 		  AND sc.status = 'approved';
 	`
 
 	err = tx.QueryRow(
 		loadQuery,
+		institutionID,
 		studentID,
 		session,
 		semester,
@@ -155,10 +158,10 @@ func (s *AcademicService) RegisterCourse(
 	prereqQuery := `
         SELECT prerequisite_code
         FROM course_prerequisites
-        WHERE course_code = $1;
+        WHERE institution_id = $1 AND course_code = $2;
 `
 
-	rows, err := tx.Query(prereqQuery, courseCode)
+	rows, err := tx.Query(prereqQuery, institutionID, courseCode)
 	if err != nil {
 		return err
 	}
@@ -187,8 +190,9 @@ func (s *AcademicService) RegisterCourse(
         SELECT EXISTS(
                 SELECT 1
                 FROM results
-                WHERE student_id = $1
-                  AND course_code = $2
+                WHERE institution_id = $1
+                  AND student_id = $2
+                  AND course_code = $3
                   AND score >= 40.00
         );
 `
@@ -198,6 +202,7 @@ func (s *AcademicService) RegisterCourse(
 
 		err := tx.QueryRow(
 			checkPassedQuery,
+			institutionID,
 			studentID,
 			prereqCode,
 		).Scan(&passed)
@@ -221,6 +226,7 @@ func (s *AcademicService) RegisterCourse(
 	// 5. Register the course.
 	insertQuery := `
 		INSERT INTO student_courses (
+			institution_id,
 			student_id,
 			course_code,
 			session_id,
@@ -229,17 +235,20 @@ func (s *AcademicService) RegisterCourse(
 		SELECT
 			$1,
 			$2,
+			$3,
 			id,
 			'approved'
 		FROM academic_sessions
-		WHERE session_name = $3
-		  AND semester = $4
+		WHERE institution_id = $1
+		  AND session_name = $4
+		  AND semester = $5
 		  AND registration_open = true
 		  AND is_active = true;
 	`
 
 	result, err := tx.Exec(
 		insertQuery,
+		institutionID,
 		studentID,
 		courseCode,
 		session,
@@ -287,10 +296,10 @@ func (s *AcademicService) RegisterCourse(
 	updateCapQuery := `
 		UPDATE courses
 		SET current_enrolled = current_enrolled + 1
-		WHERE code = $1;
+		WHERE institution_id = $1 AND code = $2;
 	`
 
-	_, err = tx.Exec(updateCapQuery, courseCode)
+	_, err = tx.Exec(updateCapQuery, institutionID, courseCode)
 	if err != nil {
 		return fmt.Errorf(
 			"failed to update course enrollment count: %w",
@@ -325,10 +334,11 @@ func (s *AcademicService) CalculateGradeMetrics(score float64) (string, float64)
 }
 
 // GetStudentProfile retrieves a student's profile information.
-func (s *AcademicService) GetStudentProfile(studentID string) (*models.User, error) {
+func (s *AcademicService) GetStudentProfile(institutionID int64, studentID string) (*models.User, error) {
 	query := `
 		SELECT
 			id,
+			institution_id,
 			surname,
 			first_name,
 			middle_name,
@@ -340,17 +350,18 @@ func (s *AcademicService) GetStudentProfile(studentID string) (*models.User, err
 			last_login,
 			created_at
 		FROM users
-		WHERE id = $1
+		WHERE institution_id = $1
+		  AND id = $2
 		  AND role = 'student'
 		LIMIT 1;
 	`
-
 	var profile models.User
 	var dept sql.NullInt32
 	var lastLogin sql.NullTime
 
-	err := s.db.QueryRow(query, studentID).Scan(
+	err := s.db.QueryRow(query, institutionID, studentID).Scan(
 		&profile.ID,
+		&profile.InstitutionID,
 		&profile.Surname,
 		&profile.FirstName,
 		&profile.MiddleName,
@@ -386,17 +397,19 @@ func (s *AcademicService) UpdateStudentProfile(profile *models.User) error {
 	query := `
 		UPDATE users
 		SET
-			surname = $2,
-			first_name = $3,
-			middle_name = $4,
-			email = $5,
-			phone = $6
-		WHERE id = $1
+			surname = $3,
+			first_name = $4,
+			middle_name = $5,
+			email = $6,
+			phone = $7
+		WHERE institution_id = $1
+		  AND id = $2
 		  AND role = 'student';
 	`
 
 	result, err := s.db.Exec(
 		query,
+		profile.InstitutionID,
 		profile.ID,
 		profile.Surname,
 		profile.FirstName,

@@ -24,6 +24,7 @@ func (r *PostgresAttendanceRepository) Create(
 
 	query := `
 		INSERT INTO attendance (
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -33,11 +34,12 @@ func (r *PostgresAttendanceRepository) Create(
 			status,
 			marked_at
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8);
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9);
 	`
 
 	_, err := r.db.Exec(
 		query,
+		record.InstitutionID,
 		record.StudentID,
 		record.CourseCode,
 		record.LecturerID,
@@ -57,12 +59,14 @@ func (r *PostgresAttendanceRepository) Create(
 
 // FindByID returns an attendance record by ID.
 func (r *PostgresAttendanceRepository) FindByID(
+	institutionID int64,
 	id int,
 ) (*models.Attendance, error) {
 
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -72,14 +76,15 @@ func (r *PostgresAttendanceRepository) FindByID(
 			status,
 			marked_at
 		FROM attendance
-		WHERE id = $1
+		WHERE institution_id = $1 AND id = $2
 		LIMIT 1;
 	`
 
 	var record models.Attendance
 
-	err := r.db.QueryRow(query, id).Scan(
+	err := r.db.QueryRow(query, institutionID, id).Scan(
 		&record.ID,
+		&record.InstitutionID,
 		&record.StudentID,
 		&record.CourseCode,
 		&record.LecturerID,
@@ -101,10 +106,11 @@ func (r *PostgresAttendanceRepository) FindByID(
 }
 
 // GetAll returns all attendance records.
-func (r *PostgresAttendanceRepository) GetAll() ([]models.Attendance, error) {
+func (r *PostgresAttendanceRepository) GetAll(institutionID int64) ([]models.Attendance, error) {
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -114,10 +120,11 @@ func (r *PostgresAttendanceRepository) GetAll() ([]models.Attendance, error) {
 			status,
 			marked_at
 		FROM attendance
+		WHERE institution_id = $1
 		ORDER BY class_date DESC;
 	`
 
-	rows, err := r.db.Query(query)
+	rows, err := r.db.Query(query, institutionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve attendance records: %w", err)
 	}
@@ -130,6 +137,7 @@ func (r *PostgresAttendanceRepository) GetAll() ([]models.Attendance, error) {
 
 		if err := rows.Scan(
 			&record.ID,
+			&record.InstitutionID,
 			&record.StudentID,
 			&record.CourseCode,
 			&record.LecturerID,
@@ -154,12 +162,14 @@ func (r *PostgresAttendanceRepository) GetAll() ([]models.Attendance, error) {
 
 // GetByStudent returns attendance records for a student.
 func (r *PostgresAttendanceRepository) GetByStudent(
+	institutionID int64,
 	studentID string,
 ) ([]models.Attendance, error) {
 
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -169,11 +179,11 @@ func (r *PostgresAttendanceRepository) GetByStudent(
 			status,
 			marked_at
 		FROM attendance
-		WHERE student_id = $1
+		WHERE institution_id = $1 AND student_id = $2
 		ORDER BY class_date DESC;
 	`
 
-	rows, err := r.db.Query(query, studentID)
+	rows, err := r.db.Query(query, institutionID, studentID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve student attendance: %w", err)
 	}
@@ -186,6 +196,7 @@ func (r *PostgresAttendanceRepository) GetByStudent(
 
 		if err := rows.Scan(
 			&record.ID,
+			&record.InstitutionID,
 			&record.StudentID,
 			&record.CourseCode,
 			&record.LecturerID,
@@ -206,12 +217,14 @@ func (r *PostgresAttendanceRepository) GetByStudent(
 
 // GetByCourse returns attendance records for a course.
 func (r *PostgresAttendanceRepository) GetByCourse(
+	institutionID int64,
 	courseCode string,
 ) ([]models.Attendance, error) {
 
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -221,11 +234,11 @@ func (r *PostgresAttendanceRepository) GetByCourse(
 			status,
 			marked_at
 		FROM attendance
-		WHERE course_code = $1
+		WHERE institution_id = $1 AND course_code = $2
 		ORDER BY class_date DESC;
 	`
 
-	rows, err := r.db.Query(query, courseCode)
+	rows, err := r.db.Query(query, institutionID, courseCode)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve course attendance: %w", err)
 	}
@@ -238,6 +251,7 @@ func (r *PostgresAttendanceRepository) GetByCourse(
 
 		if err := rows.Scan(
 			&record.ID,
+			&record.InstitutionID,
 			&record.StudentID,
 			&record.CourseCode,
 			&record.LecturerID,
@@ -258,12 +272,14 @@ func (r *PostgresAttendanceRepository) GetByCourse(
 
 // GetByLecturer returns attendance records marked by a lecturer.
 func (r *PostgresAttendanceRepository) GetByLecturer(
+	institutionID int64,
 	lecturerID string,
 ) ([]models.Attendance, error) {
 
 	query := `
 		SELECT
 			id,
+			institution_id,
 			student_id,
 			course_code,
 			lecturer_id,
@@ -273,11 +289,11 @@ func (r *PostgresAttendanceRepository) GetByLecturer(
 			status,
 			marked_at
 		FROM attendance
-		WHERE lecturer_id = $1
+		WHERE institution_id = $1 AND lecturer_id = $2
 		ORDER BY class_date DESC;
 	`
 
-	rows, err := r.db.Query(query, lecturerID)
+	rows, err := r.db.Query(query, institutionID, lecturerID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve lecturer attendance: %w", err)
 	}
@@ -290,6 +306,7 @@ func (r *PostgresAttendanceRepository) GetByLecturer(
 
 		if err := rows.Scan(
 			&record.ID,
+			&record.InstitutionID,
 			&record.StudentID,
 			&record.CourseCode,
 			&record.LecturerID,
@@ -309,14 +326,14 @@ func (r *PostgresAttendanceRepository) GetByLecturer(
 }
 
 // Delete removes an attendance record.
-func (r *PostgresAttendanceRepository) Delete(id int) error {
+func (r *PostgresAttendanceRepository) Delete(institutionID int64, id int) error {
 
 	query := `
 		DELETE FROM attendance
-		WHERE id = $1;
+		WHERE institution_id = $1 AND id = $2;
 	`
 
-	result, err := r.db.Exec(query, id)
+	result, err := r.db.Exec(query, institutionID, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete attendance record: %w", err)
 	}
@@ -341,19 +358,20 @@ func (r *PostgresAttendanceRepository) Update(
 	query := `
 		UPDATE attendance
 		SET
-			student_id = $2,
-			course_code = $3,
-			lecturer_id = $4,
-			session = $5,
-			semester = $6,
-			class_date = $7,
-			status = $8,
-			marked_at = $9
-		WHERE id = $1;
+			student_id = $3,
+			course_code = $4,
+			lecturer_id = $5,
+			session = $6,
+			semester = $7,
+			class_date = $8,
+			status = $9,
+			marked_at = $10
+		WHERE institution_id = $1 AND id = $2;
 	`
 
 	result, err := r.db.Exec(
 		query,
+		record.InstitutionID,
 		record.ID,
 		record.StudentID,
 		record.CourseCode,

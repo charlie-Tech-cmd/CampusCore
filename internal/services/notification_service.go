@@ -3,6 +3,7 @@ package services
 import (
 	"campuscore/internal/models"
 	"campuscore/internal/notification"
+	"errors"
 	"fmt"
 )
 
@@ -24,18 +25,23 @@ func NewNotificationService(
 
 // CreateNotification creates and dispatches a notification.
 func (s *NotificationService) CreateNotification(
+	institutionID int64,
 	userID string,
 	title string,
 	message string,
 	notificationType models.NotificationType,
 ) error {
+	if institutionID <= 0 {
+		return errors.New("institution ID is required")
+	}
 
 	n := &models.Notification{
-		UserID:  userID,
-		Title:   title,
-		Message: message,
-		Type:    notificationType,
-		IsRead:  false,
+		InstitutionID: institutionID,
+		UserID:        userID,
+		Title:         title,
+		Message:       message,
+		Type:          notificationType,
+		IsRead:        false,
 	}
 
 	if err := s.repo.Create(n); err != nil {
@@ -55,6 +61,7 @@ func (s *NotificationService) CreateNotification(
 
 // NotifyPayment sends a payment confirmation notification.
 func (s *NotificationService) NotifyPayment(
+	institutionID int64,
 	userID string,
 	amount float64,
 ) error {
@@ -67,6 +74,7 @@ func (s *NotificationService) NotifyPayment(
 	)
 
 	return s.CreateNotification(
+		institutionID,
 		userID,
 		title,
 		message,
@@ -76,6 +84,7 @@ func (s *NotificationService) NotifyPayment(
 
 // NotifyClearance sends a clearance update.
 func (s *NotificationService) NotifyClearance(
+	institutionID int64,
 	userID string,
 	office string,
 ) error {
@@ -88,6 +97,7 @@ func (s *NotificationService) NotifyClearance(
 	)
 
 	return s.CreateNotification(
+		institutionID,
 		userID,
 		title,
 		message,
@@ -97,10 +107,12 @@ func (s *NotificationService) NotifyClearance(
 
 // NotifyTranscriptReady informs a student that a transcript is ready.
 func (s *NotificationService) NotifyTranscriptReady(
+	institutionID int64,
 	userID string,
 ) error {
 
 	return s.CreateNotification(
+		institutionID,
 		userID,
 		"Transcript Ready",
 		"Your transcript has been generated successfully.",
@@ -110,10 +122,12 @@ func (s *NotificationService) NotifyTranscriptReady(
 
 // NotifyAdmissionApproved informs an applicant that admission has been approved.
 func (s *NotificationService) NotifyAdmissionApproved(
+	institutionID int64,
 	userID string,
 ) error {
 
 	return s.CreateNotification(
+		institutionID,
 		userID,
 		"Admission Approved",
 		"Congratulations! Your admission has been approved. Please proceed to pay your acceptance fee to continue your onboarding process.",

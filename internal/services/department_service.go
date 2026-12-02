@@ -7,11 +7,11 @@ import (
 // DepartmentRepository defines the persistence contract.
 type DepartmentRepository interface {
 	Create(*models.Department) error
-	FindByID(int) (*models.Department, error)
-	FindByCode(string) (*models.Department, error)
-	List() ([]models.Department, error)
+	FindByID(int64, int) (*models.Department, error)
+	FindByCode(int64, string) (*models.Department, error)
+	List(int64) ([]models.Department, error)
 	Update(*models.Department) error
-	Delete(int) error
+	Delete(int64, int) error
 }
 
 // DepartmentService contains department business logic.
@@ -32,18 +32,18 @@ func (s *DepartmentService) CreateDepartment(department *models.Department) erro
 }
 
 // GetDepartment retrieves a department by ID.
-func (s *DepartmentService) GetDepartment(id int) (*models.Department, error) {
-	return s.repo.FindByID(id)
+func (s *DepartmentService) GetDepartment(institutionID int64, id int) (*models.Department, error) {
+	return s.repo.FindByID(institutionID, id)
 }
 
 // GetDepartmentByCode retrieves a department by code.
-func (s *DepartmentService) GetDepartmentByCode(code string) (*models.Department, error) {
-	return s.repo.FindByCode(code)
+func (s *DepartmentService) GetDepartmentByCode(institutionID int64, code string) (*models.Department, error) {
+	return s.repo.FindByCode(institutionID, code)
 }
 
 // ListDepartments retrieves all departments.
-func (s *DepartmentService) ListDepartments() ([]models.Department, error) {
-	return s.repo.List()
+func (s *DepartmentService) ListDepartments(institutionID int64) ([]models.Department, error) {
+	return s.repo.List(institutionID)
 }
 
 // UpdateDepartment updates a department.
@@ -52,6 +52,6 @@ func (s *DepartmentService) UpdateDepartment(department *models.Department) erro
 }
 
 // DeleteDepartment removes a department.
-func (s *DepartmentService) DeleteDepartment(id int) error {
-	return s.repo.Delete(id)
+func (s *DepartmentService) DeleteDepartment(institutionID int64, id int) error {
+	return s.repo.Delete(institutionID, id)
 }

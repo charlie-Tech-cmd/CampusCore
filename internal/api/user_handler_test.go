@@ -11,6 +11,7 @@ import (
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 	"campuscore/internal/services"
+	"campuscore/internal/tenant"
 )
 
 func userProfileRequest(method, body, userID, role string) *http.Request {
@@ -19,8 +20,9 @@ func userProfileRequest(method, body, userID, role string) *http.Request {
 		ctx := context.WithValue(
 			req.Context(),
 			middleware.UserContextKey,
-			&auth.Session{UserID: userID, Role: role},
+			&auth.Session{UserID: userID, Role: role, InstitutionID: 1},
 		)
+		ctx = tenant.WithInstitutionID(ctx, 1)
 		req = req.WithContext(ctx)
 	}
 	return req
@@ -29,7 +31,7 @@ func userProfileRequest(method, body, userID, role string) *http.Request {
 func TestGetProfileUsesAuthenticatedUserID(t *testing.T) {
 	var requestedID string
 	repo := &mockUserRepository{
-		getProfileFunc: func(id string) (*models.User, error) {
+		getProfileFunc: func(_ int64, id string) (*models.User, error) {
 			requestedID = id
 			return &models.User{ID: id}, nil
 		},

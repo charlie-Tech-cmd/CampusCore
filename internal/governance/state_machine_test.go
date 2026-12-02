@@ -17,7 +17,7 @@ type mockGovernanceRepository struct {
 	updateCalls    int
 }
 
-func (m *mockGovernanceRepository) GetApprovalStatus(courseCode string) (*models.Approval, error) {
+func (m *mockGovernanceRepository) GetApprovalStatus(_ int64, courseCode string) (*models.Approval, error) {
 	if m.getErr != nil {
 		return nil, m.getErr
 	}
@@ -25,6 +25,7 @@ func (m *mockGovernanceRepository) GetApprovalStatus(courseCode string) (*models
 }
 
 func (m *mockGovernanceRepository) UpdateApprovalState(
+	_ int64,
 	courseCode string,
 	nextState models.ResultStatus,
 	staffID string,
@@ -131,6 +132,7 @@ func TestProcessApprovalAdvance(t *testing.T) {
 			engine := NewEngine(repo)
 
 			err := engine.ProcessApprovalAdvance(
+				1,
 				"CSC101",
 				tt.role,
 				"STAFF001",
@@ -286,6 +288,7 @@ func TestProcessApprovalRejection(t *testing.T) {
 			engine := NewEngine(repo)
 
 			err := engine.ProcessApprovalRejection(
+				1,
 				"CSC101",
 				tt.role,
 				"STAFF001",
@@ -355,6 +358,7 @@ func TestProcessApprovalAdvanceRepositoryError(t *testing.T) {
 	engine := NewEngine(repo)
 
 	err := engine.ProcessApprovalAdvance(
+		1,
 		"CSC101",
 		models.RoleAdmin,
 		"STAFF001",
@@ -380,6 +384,7 @@ func TestProcessApprovalRejectionRepositoryError(t *testing.T) {
 	engine := NewEngine(repo)
 
 	err := engine.ProcessApprovalRejection(
+		1,
 		"CSC101",
 		models.RoleAdmin,
 		"STAFF001",
@@ -405,6 +410,7 @@ func TestProcessApprovalAdvanceInvalidState(t *testing.T) {
 	engine := NewEngine(repo)
 
 	err := engine.ProcessApprovalAdvance(
+		1,
 		"CSC101",
 		models.RoleAdmin,
 		"STAFF001",
@@ -432,6 +438,7 @@ func TestProcessApprovalRejectionInvalidState(t *testing.T) {
 	engine := NewEngine(repo)
 
 	err := engine.ProcessApprovalRejection(
+		1,
 		"CSC101",
 		models.RoleAdmin,
 		"STAFF001",

@@ -25,6 +25,7 @@ func registerRoutes(
 	admissionHandler *api.AdmissionHandler,
 	transcriptHandler *api.TranscriptHandler,
 	userHandler *api.UserHandler,
+	reportHandler *api.ReportHandler,
 ) *http.ServeMux {
 
 	mux := http.NewServeMux()
@@ -92,6 +93,23 @@ func registerRoutes(
 		"/api/v1/auth/me",
 		authMiddleware.Authenticate(
 			http.HandlerFunc(authHandler.Me),
+		),
+	)
+
+	mux.Handle(
+		"POST /api/v1/reports/dashboard",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(reportHandler.DashboardSummary),
+			),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/reports/admissions",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(reportHandler.AdmissionReport),
+			),
 		),
 	)
 

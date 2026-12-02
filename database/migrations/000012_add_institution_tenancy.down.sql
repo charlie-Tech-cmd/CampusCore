@@ -1,0 +1,43 @@
+BEGIN;
+
+DROP INDEX IF EXISTS idx_notifications_institution_user;
+DROP INDEX IF EXISTS idx_invoices_institution_owner;
+DROP INDEX IF EXISTS idx_attendance_institution_student;
+DROP INDEX IF EXISTS idx_results_institution_student;
+DROP INDEX IF EXISTS idx_student_courses_institution_student;
+DROP INDEX IF EXISTS idx_courses_institution_department;
+DROP INDEX IF EXISTS idx_departments_institution_name;
+DROP INDEX IF EXISTS idx_users_institution_role;
+
+ALTER TABLE audit_trails DROP CONSTRAINT audit_trails_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE notifications DROP CONSTRAINT notifications_user_tenant_fk, DROP CONSTRAINT notifications_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE invoices DROP CONSTRAINT invoices_institution_number_key, DROP CONSTRAINT invoices_owner_tenant_fk, DROP CONSTRAINT invoices_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE invoices ADD CONSTRAINT invoices_invoice_number_key UNIQUE (invoice_number);
+ALTER TABLE support_tickets DROP CONSTRAINT support_tickets_student_tenant_fk, DROP CONSTRAINT support_tickets_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE clearance_attachments DROP CONSTRAINT clearance_attachments_clearance_tenant_fk, DROP CONSTRAINT clearance_attachments_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE student_clearances DROP CONSTRAINT student_clearances_tenant_unique, DROP CONSTRAINT student_clearances_office_tenant_fk, DROP CONSTRAINT student_clearances_student_tenant_fk, DROP CONSTRAINT student_clearances_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE clearance_offices DROP CONSTRAINT clearance_offices_tenant_name_key, DROP CONSTRAINT clearance_offices_tenant_id_key, DROP CONSTRAINT clearance_offices_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE clearance_offices ADD CONSTRAINT clearance_offices_office_name_key UNIQUE (office_name);
+ALTER TABLE fee_payments DROP CONSTRAINT fee_payments_student_tenant_fk, DROP CONSTRAINT fee_payments_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE fee_structures DROP CONSTRAINT fee_structures_tenant_unique, DROP CONSTRAINT fee_structures_department_tenant_fk, DROP CONSTRAINT fee_structures_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE fee_structures ADD CONSTRAINT fee_structures_department_id_level_fee_type_session_key UNIQUE (department_id, level, fee_type, session);
+ALTER TABLE attendance DROP CONSTRAINT attendance_tenant_unique, DROP CONSTRAINT attendance_lecturer_tenant_fk, DROP CONSTRAINT attendance_course_tenant_fk, DROP CONSTRAINT attendance_student_tenant_fk, DROP CONSTRAINT attendance_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE approval_history DROP CONSTRAINT approval_history_approval_tenant_fk, DROP CONSTRAINT approval_history_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE approvals DROP CONSTRAINT approvals_institution_id_key, DROP CONSTRAINT approvals_tenant_unique, DROP CONSTRAINT approvals_session_tenant_fk, DROP CONSTRAINT approvals_course_tenant_fk, DROP CONSTRAINT approvals_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE results DROP CONSTRAINT results_tenant_unique, DROP CONSTRAINT results_session_tenant_fk, DROP CONSTRAINT results_course_tenant_fk, DROP CONSTRAINT results_student_tenant_fk, DROP CONSTRAINT results_institution_fk, DROP COLUMN institution_id, DROP COLUMN session, DROP COLUMN semester, DROP COLUMN grade_point, DROP COLUMN credit_units, DROP COLUMN approved, DROP COLUMN approved_by, DROP COLUMN updated_at;
+ALTER TABLE student_courses DROP CONSTRAINT student_courses_tenant_unique, DROP CONSTRAINT student_courses_session_tenant_fk, DROP CONSTRAINT student_courses_course_tenant_fk, DROP CONSTRAINT student_courses_student_tenant_fk, DROP CONSTRAINT student_courses_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE course_prerequisites DROP CONSTRAINT course_prerequisites_prerequisite_tenant_fk, DROP CONSTRAINT course_prerequisites_course_tenant_fk, DROP CONSTRAINT course_prerequisites_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE courses DROP CONSTRAINT courses_department_tenant_fk, DROP CONSTRAINT courses_institution_code_key, DROP CONSTRAINT courses_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE system_configs DROP CONSTRAINT system_configs_pkey;
+ALTER TABLE system_configs ADD CONSTRAINT system_configs_pkey PRIMARY KEY (config_key);
+ALTER TABLE system_configs DROP CONSTRAINT system_configs_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE users DROP CONSTRAINT users_department_tenant_fk, DROP CONSTRAINT users_institution_email_key, DROP CONSTRAINT users_institution_id_key, DROP CONSTRAINT users_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);
+ALTER TABLE academic_sessions DROP CONSTRAINT academic_sessions_institution_name_semester_key, DROP CONSTRAINT academic_sessions_institution_id_key, DROP CONSTRAINT academic_sessions_institution_fk, DROP COLUMN institution_id;
+ALTER TABLE academic_sessions ADD CONSTRAINT academic_sessions_session_name_key UNIQUE (session_name);
+ALTER TABLE departments DROP CONSTRAINT departments_institution_name_key, DROP CONSTRAINT departments_institution_code_key, DROP CONSTRAINT departments_institution_id_key, DROP CONSTRAINT departments_faculty_tenant_fk, DROP CONSTRAINT departments_institution_fk, DROP COLUMN code, DROP COLUMN faculty_id, DROP COLUMN description, DROP COLUMN is_active, DROP COLUMN institution_id;
+ALTER TABLE departments ADD CONSTRAINT departments_name_key UNIQUE (name);
+DROP TABLE faculties;
+DROP TABLE institutions;
+
+COMMIT;

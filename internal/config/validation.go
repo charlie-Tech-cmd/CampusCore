@@ -37,6 +37,9 @@ func Validate(cfg *Config) error {
 		if !cfg.Auth.CookieSecure {
 			return errors.New("secure authentication cookies are required in production")
 		}
+		if strings.EqualFold(strings.TrimSpace(cfg.Tenant.BaseDomain), "localhost") {
+			return errors.New("a production tenant base domain must be configured")
+		}
 	default:
 		return errors.New("environment must be development, test, or production")
 	}
@@ -55,6 +58,19 @@ func Validate(cfg *Config) error {
 
 	if cfg.Server.ShutdownTimeout <= 0 {
 		return errors.New("server shutdown timeout must be greater than zero")
+	}
+
+	if strings.TrimSpace(cfg.Tenant.BaseDomain) == "" {
+		return errors.New("tenant base domain cannot be empty")
+	}
+	if strings.TrimSpace(cfg.Tenant.DefaultSlug) == "" {
+		return errors.New("default institution slug cannot be empty")
+	}
+	if strings.ContainsAny(cfg.Tenant.BaseDomain, "/:@") {
+		return errors.New("tenant base domain must be a hostname without a scheme, port, or path")
+	}
+	if strings.ContainsAny(cfg.Tenant.DefaultSlug, ". /:@") {
+		return errors.New("default institution slug must be a single DNS label")
 	}
 
 	// ------------------------------------------------------------------

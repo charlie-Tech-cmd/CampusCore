@@ -41,6 +41,10 @@ func validConfigForValidationTests() *Config {
 			RetryDelay:      5 * time.Second,
 			ShutdownTimeout: 30 * time.Second,
 		},
+		Tenant: TenantConfig{
+			BaseDomain:  "localhost",
+			DefaultSlug: "campuscore-demo-university",
+		},
 	}
 }
 
@@ -69,6 +73,7 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				cfg.Server.TLSCertFile = "server.crt"
 				cfg.Server.TLSKeyFile = "server.key"
 				cfg.Auth.CookieSecure = true
+				cfg.Tenant.BaseDomain = "campuscore.edu"
 			},
 		},
 	}

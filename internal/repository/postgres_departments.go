@@ -23,13 +23,14 @@ func NewPostgresDepartmentRepository(db *sql.DB) *PostgresDepartmentRepository {
 // Create inserts a new department.
 func (r *PostgresDepartmentRepository) Create(department *models.Department) error {
 	query := `
-		INSERT INTO departments (code, name, faculty_id, description)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO departments (institution_id, code, name, faculty_id, description)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, is_active, created_at, updated_at;
 	`
 
 	err := r.db.QueryRow(
 		query,
+		department.InstitutionID,
 		department.Code,
 		department.Name,
 		department.FacultyID,
@@ -49,20 +50,25 @@ func (r *PostgresDepartmentRepository) Create(department *models.Department) err
 }
 
 // FindByID retrieves a department by its ID.
-func (r *PostgresDepartmentRepository) FindByID(id int) (*models.Department, error) {
+func (r *PostgresDepartmentRepository) FindByID(institutionID int64, id int) (*models.Department, error) {
 	query := `
-		SELECT id, name, faculty_id
+		SELECT id, code, name, faculty_id, description, is_active, created_at, updated_at
 		FROM departments
-		WHERE id = $1
+		WHERE institution_id = $1 AND id = $2
 		LIMIT 1;
 	`
 
 	var department models.Department
 
-	err := r.db.QueryRow(query, id).Scan(
+	err := r.db.QueryRow(query, institutionID, id).Scan(
 		&department.ID,
+		&department.Code,
 		&department.Name,
 		&department.FacultyID,
+		&department.Description,
+		&department.IsActive,
+		&department.CreatedAt,
+		&department.UpdatedAt,
 	)
 
 	if err != nil {
@@ -76,7 +82,7 @@ func (r *PostgresDepartmentRepository) FindByID(id int) (*models.Department, err
 }
 
 // FindByCode retrieves a department by its unique code.
-func (r *PostgresDepartmentRepository) FindByCode(code string) (*models.Department, error) {
+func (r *PostgresDepartmentRepository) FindByCode(institutionID int64, code string) (*models.Department, error) {
 	query := `
 		SELECT
 			id,
@@ -88,13 +94,13 @@ func (r *PostgresDepartmentRepository) FindByCode(code string) (*models.Departme
 			created_at,
 			updated_at
 		FROM departments
-		WHERE code = $1
+		WHERE institution_id = $1 AND code = $2
 		LIMIT 1;
 	`
 
 	var department models.Department
 
-	err := r.db.QueryRow(query, code).Scan(
+	err := r.db.QueryRow(query, institutionID, code).Scan(
 		&department.ID,
 		&department.Code,
 		&department.Name,
@@ -116,14 +122,15 @@ func (r *PostgresDepartmentRepository) FindByCode(code string) (*models.Departme
 }
 
 // FindAll retrieves all departments.
-func (r *PostgresDepartmentRepository) List() ([]models.Department, error) {
+func (r *PostgresDepartmentRepository) List(institutionID int64) ([]models.Department, error) {
 	query := `
-		SELECT id, name, faculty_id
+		SELECT id, code, name, faculty_id, description, is_active, created_at, updated_at
 		FROM departments
+		WHERE institution_id = $1
 		ORDER BY name;
 	`
 
-	rows, err := r.db.Query(query)
+	rows, err := r.db.Query(query, institutionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve departments: %w", err)
 	}
@@ -136,8 +143,13 @@ func (r *PostgresDepartmentRepository) List() ([]models.Department, error) {
 
 		if err := rows.Scan(
 			&department.ID,
+			&department.Code,
 			&department.Name,
 			&department.FacultyID,
+			&department.Description,
+			&department.IsActive,
+			&department.CreatedAt,
+			&department.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -157,16 +169,21 @@ func (r *PostgresDepartmentRepository) Update(department *models.Department) err
 	query := `
 		UPDATE departments
 		SET
-			name = $2,
-			faculty_id = $3
-		WHERE id = $1;
+			code = $3,
+			name = $4,
+			faculty_id = $5,
+			description = $6
+		WHERE institution_id = $1 AND id = $2;
 	`
 
 	result, err := r.db.Exec(
 		query,
+		department.InstitutionID,
 		department.ID,
+		department.Code,
 		department.Name,
 		department.FacultyID,
+		department.Description,
 	)
 
 	if err != nil {
@@ -186,13 +203,13 @@ func (r *PostgresDepartmentRepository) Update(department *models.Department) err
 }
 
 // Delete removes a department.
-func (r *PostgresDepartmentRepository) Delete(id int) error {
+func (r *PostgresDepartmentRepository) Delete(institutionID int64, id int) error {
 	query := `
 		DELETE FROM departments
-		WHERE id = $1;
+		WHERE institution_id = $1 AND id = $2;
 	`
 
-	result, err := r.db.Exec(query, id)
+	result, err := r.db.Exec(query, institutionID, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete department: %w", err)
 	}
