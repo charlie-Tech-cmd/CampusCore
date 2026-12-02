@@ -1,0 +1,81 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"campuscore/internal/auth"
+	"campuscore/internal/middleware"
+)
+
+func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
+	t.Helper()
+	sessionManager := auth.NewSessionManager()
+	router := registerRoutes(
+		middleware.NewAuthGatekeeper(sessionManager),
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	return router, sessionManager
+}
+
+func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
+	router, sessions := securityTestRouter(t)
+	tests := []struct {
+		name string
+		path string
+		role string
+	}{
+		{name: "student cannot record payments", path: "/api/v1/payments", role: "student"},
+		{name: "lecturer cannot submit results", path: "/api/v1/results/submit", role: "lecturer"},
+		{name: "lecturer cannot update results", path: "/api/v1/results/update", role: "lecturer"},
+		{name: "lecturer cannot delete results", path: "/api/v1/results/delete", role: "lecturer"},
+		{name: "lecturer cannot read unassigned course results", path: "/api/v1/results/course", role: "lecturer"},
+		{name: "lecturer cannot list all attendance", path: "/api/v1/attendance/list", role: "lecturer"},
+		{name: "lecturer cannot read course attendance", path: "/api/v1/attendance/course", role: "lecturer"},
+		{name: "student cannot read lecturer attendance", path: "/api/v1/attendance/lecturer", role: "student"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, err := sessions.CreateSession("user-1", tt.role)
+			if err != nil {
+				t.Fatalf("create test session: %v", err)
+			}
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+			}
+		})
+	}
+}
+
+func TestStudentProfileRouteRequiresAuthentication(t *testing.T) {
+	router, _ := securityTestRouter(t)
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/students/profile?id=OTHER", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+	}
+}

@@ -246,9 +246,7 @@ func (r *PostgresUserRepository) UpdateProfile(user *models.User) error {
 			first_name = $3,
 			middle_name = $4,
 			email = $5,
-			phone = $6,
-			department_id = $7,
-			level = $8
+			phone = $6
 		WHERE id = $1;
 	`
 
@@ -260,8 +258,6 @@ func (r *PostgresUserRepository) UpdateProfile(user *models.User) error {
 		user.MiddleName,
 		user.Email,
 		user.Phone,
-		user.DepartmentID,
-		user.Level,
 	)
 
 	if err != nil {

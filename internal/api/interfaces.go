@@ -29,11 +29,7 @@ type TicketService interface {
 type PaymentService interface {
 	ProcessPayment(
 		ctx context.Context,
-		studentID string,
 		reference string,
-		amount float64,
-		feeType string,
-		session string,
 	) error
 }
 

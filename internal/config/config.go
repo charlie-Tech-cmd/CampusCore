@@ -4,6 +4,7 @@ package config
 // It aggregates all configuration sections into a single object
 // that can be passed throughout the application.
 type Config struct {
+	Environment  string
 	Server       ServerConfig
 	Database     DatabaseConfig
 	Auth         AuthConfig

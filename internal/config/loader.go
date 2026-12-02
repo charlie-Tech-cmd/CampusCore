@@ -9,6 +9,7 @@ func Load() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
+		Environment:  getEnv("APP_ENV", "development"),
 		Server:       loadServerConfig(),
 		Database:     loadDatabaseConfig(),
 		Auth:         loadAuthConfig(),

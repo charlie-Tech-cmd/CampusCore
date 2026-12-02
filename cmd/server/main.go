@@ -30,7 +30,7 @@ func main() {
 	}
 
 	// Build the HTTP server and background workers.
-	server, worker := newServer(dbContainer.Pool, cfg.Server)
+	server, worker := newServer(dbContainer.Pool, cfg.Server, cfg.Auth)
 
 	// Stop the worker with a bounded deadline before closing the database.
 	defer func() {
@@ -40,7 +40,7 @@ func main() {
 	}()
 
 	// Start serving requests and retain any unexpected listener error.
-	serverErrors := startServer(server)
+	serverErrors := startServer(server, cfg.Server.TLSCertFile, cfg.Server.TLSKeyFile)
 
 	// Wait until a shutdown signal or an unexpected server error occurs.
 	waitForShutdown(server, serverErrors)

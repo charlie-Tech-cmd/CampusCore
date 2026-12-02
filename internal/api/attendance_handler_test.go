@@ -2,8 +2,8 @@ package api
 
 import (
 	"context"
-	"net/http"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -14,9 +14,10 @@ import (
 )
 
 type attendanceRepositorySpy struct {
-	requestedStudentID string
-	called             bool
-	recordByID         *models.Attendance
+	requestedStudentID  string
+	requestedLecturerID string
+	studentQueryCalled  bool
+	recordByID          *models.Attendance
 }
 
 func (r *attendanceRepositorySpy) FindByID(int) (*models.Attendance, error) {
@@ -32,7 +33,7 @@ func (r *attendanceRepositorySpy) GetAll() ([]models.Attendance, error) {
 }
 
 func (r *attendanceRepositorySpy) GetByStudent(studentID string) ([]models.Attendance, error) {
-	r.called = true
+	r.studentQueryCalled = true
 	r.requestedStudentID = studentID
 	return []models.Attendance{}, nil
 }
@@ -41,7 +42,8 @@ func (r *attendanceRepositorySpy) GetByCourse(string) ([]models.Attendance, erro
 	return nil, nil
 }
 
-func (r *attendanceRepositorySpy) GetByLecturer(string) ([]models.Attendance, error) {
+func (r *attendanceRepositorySpy) GetByLecturer(lecturerID string) ([]models.Attendance, error) {
+	r.requestedLecturerID = lecturerID
 	return nil, nil
 }
 
@@ -58,14 +60,16 @@ func attendanceRequest(studentID string) *http.Request {
 	if studentID != "" {
 		url += "?student_id=" + studentID
 	}
+	return attendanceRequestForRole(url, "STU001", "student")
+}
 
-	req := httptest.NewRequest(http.MethodGet, url, nil)
+func attendanceRequestForRole(path, userID, role string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
 	ctx := context.WithValue(
 		req.Context(),
 		middleware.UserContextKey,
-		&auth.Session{UserID: "STU001", Role: "student"},
+		&auth.Session{UserID: userID, Role: role},
 	)
-
 	return req.WithContext(ctx)
 }
 
@@ -79,9 +83,8 @@ func TestListStudentAttendance_RejectsAnotherStudentsRecords(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
 	}
-
-	if repo.called {
-		t.Fatal("repository must not be called for another student's records")
+	if repo.studentQueryCalled {
+		t.Fatal("repository must not be queried for another student's records")
 	}
 }
 
@@ -95,10 +98,9 @@ func TestListStudentAttendance_AllowsOwnRecords(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
 	}
-
-	if !repo.called || repo.requestedStudentID != "STU001" {
-		t.Fatalf("expected repository query for STU001; called=%v, studentID=%q",
-			repo.called, repo.requestedStudentID)
+	if !repo.studentQueryCalled || repo.requestedStudentID != "STU001" {
+		t.Fatalf("expected query for STU001; called=%v, studentID=%q",
+			repo.studentQueryCalled, repo.requestedStudentID)
 	}
 }
 
@@ -112,104 +114,131 @@ func TestListStudentAttendance_DefaultsToAuthenticatedStudent(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
 	}
-
-	if !repo.called || repo.requestedStudentID != "STU001" {
-		t.Fatalf("expected repository query for STU001 when student_id is omitted; called=%v, studentID=%q",
-			repo.called, repo.requestedStudentID)
+	if !repo.studentQueryCalled || repo.requestedStudentID != "STU001" {
+		t.Fatalf("expected query for STU001; called=%v, studentID=%q",
+			repo.studentQueryCalled, repo.requestedStudentID)
 	}
 }
 
 func TestGetAttendance_RejectsAnotherStudentsRecord(t *testing.T) {
 	repo := &attendanceRepositorySpy{
-		recordByID: &models.Attendance{
-			ID:        42,
-			StudentID: "STU002",
-		},
+		recordByID: &models.Attendance{ID: 42, StudentID: "STU002"},
 	}
-
-	handler := NewAttendanceHandler(
-		services.NewAttendanceService(repo),
-	)
-
-	req := httptest.NewRequest(
-		http.MethodGet,
-		"/api/v1/attendance/get?id=42",
-		nil,
-	)
-
-	ctx := context.WithValue(
-		req.Context(),
-		middleware.UserContextKey,
-		&auth.Session{
-			UserID: "STU001",
-			Role:   "student",
-		},
-	)
-	req = req.WithContext(ctx)
-
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
 	rec := httptest.NewRecorder()
-	handler.GetAttendance(rec, req)
+
+	handler.GetAttendance(
+		rec,
+		attendanceRequestForRole("/api/v1/attendance/get?id=42", "STU001", "student"),
+	)
 
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf(
-			"expected status %d, got %d; body: %s",
-			http.StatusForbidden,
-			rec.Code,
-			rec.Body.String(),
-		)
+		t.Fatalf("expected status %d, got %d; body: %s",
+			http.StatusForbidden, rec.Code, rec.Body.String())
 	}
 }
 
 func TestGetAttendance_AllowsOwnRecord(t *testing.T) {
 	repo := &attendanceRepositorySpy{
-		recordByID: &models.Attendance{
-			ID:        42,
-			StudentID: "STU001",
-		},
+		recordByID: &models.Attendance{ID: 42, StudentID: "STU001"},
 	}
-
-	handler := NewAttendanceHandler(
-		services.NewAttendanceService(repo),
-	)
-
-	req := httptest.NewRequest(
-		http.MethodGet,
-		"/api/v1/attendance/get?id=42",
-		nil,
-	)
-
-	ctx := context.WithValue(
-		req.Context(),
-		middleware.UserContextKey,
-		&auth.Session{
-			UserID: "STU001",
-			Role:   "student",
-		},
-	)
-	req = req.WithContext(ctx)
-
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
 	rec := httptest.NewRecorder()
-	handler.GetAttendance(rec, req)
+
+	handler.GetAttendance(
+		rec,
+		attendanceRequestForRole("/api/v1/attendance/get?id=42", "STU001", "student"),
+	)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf(
-			"expected status %d, got %d; body: %s",
-			http.StatusOK,
-			rec.Code,
-			rec.Body.String(),
-		)
+		t.Fatalf("expected status %d, got %d; body: %s",
+			http.StatusOK, rec.Code, rec.Body.String())
 	}
-
 	var record models.Attendance
 	if err := json.NewDecoder(rec.Body).Decode(&record); err != nil {
-		t.Fatalf("failed to decode attendance response: %v", err)
+		t.Fatalf("decode attendance response: %v", err)
 	}
-
 	if record.ID != 42 || record.StudentID != "STU001" {
-		t.Fatalf(
-			"expected attendance record 42 for STU001, got ID=%d, StudentID=%q",
-			record.ID,
-			record.StudentID,
-		)
+		t.Fatalf("expected record 42 for STU001, got ID=%d, StudentID=%q",
+			record.ID, record.StudentID)
+	}
+}
+
+func TestGetAttendance_RejectsLecturerOutsideOwnRecords(t *testing.T) {
+	repo := &attendanceRepositorySpy{
+		recordByID: &models.Attendance{
+			ID:         42,
+			StudentID:  "STU001",
+			LecturerID: "LEC002",
+		},
+	}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	rec := httptest.NewRecorder()
+
+	handler.GetAttendance(
+		rec,
+		attendanceRequestForRole("/api/v1/attendance/get?id=42", "LEC001", "lecturer"),
+	)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+}
+
+func TestListLecturerAttendanceDefaultsToAuthenticatedLecturer(t *testing.T) {
+	repo := &attendanceRepositorySpy{}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	rec := httptest.NewRecorder()
+
+	handler.ListLecturerAttendance(
+		rec,
+		attendanceRequestForRole("/api/v1/attendance/lecturer", "LEC001", "lecturer"),
+	)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+	}
+	if repo.requestedLecturerID != "LEC001" {
+		t.Fatalf("expected query for LEC001, got %q", repo.requestedLecturerID)
+	}
+}
+
+func TestListLecturerAttendanceRejectsAnotherLecturer(t *testing.T) {
+	repo := &attendanceRepositorySpy{}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	rec := httptest.NewRecorder()
+
+	handler.ListLecturerAttendance(
+		rec,
+		attendanceRequestForRole(
+			"/api/v1/attendance/lecturer?lecturer_id=LEC002",
+			"LEC001",
+			"lecturer",
+		),
+	)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+	if repo.requestedLecturerID != "" {
+		t.Fatal("repository must not be queried for another lecturer's records")
+	}
+}
+
+func TestCourseAttendanceRejectsLecturerWithoutAssignmentData(t *testing.T) {
+	handler := NewAttendanceHandler(services.NewAttendanceService(&attendanceRepositorySpy{}))
+	rec := httptest.NewRecorder()
+
+	handler.ListCourseAttendance(
+		rec,
+		attendanceRequestForRole(
+			"/api/v1/attendance/course?course_code=CS101",
+			"LEC001",
+			"lecturer",
+		),
+	)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
 	}
 }

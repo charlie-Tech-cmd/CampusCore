@@ -8,299 +8,165 @@ import (
 	"campuscore/internal/models"
 )
 
-func TestNewPaymentService(t *testing.T) {
-	repo := &mockFinancialRepository{}
+type paymentVerifierStub struct {
+	payment       *models.FeePayment
+	err           error
+	referenceSeen string
+}
 
-	service := NewPaymentService(
-		repo,
-		nil,
-	)
+func (s *paymentVerifierStub) VerifyPayment(
+	_ context.Context,
+	reference string,
+) (*models.FeePayment, error) {
+	s.referenceSeen = reference
+	return s.payment, s.err
+}
 
-	if service == nil {
-		t.Fatal("expected PaymentService, got nil")
-	}
+func TestProcessPayment_FailsClosedWithoutVerifier(t *testing.T) {
+	service := NewPaymentService(&mockFinancialRepository{}, nil, nil)
 
-	if service.repo != repo {
-		t.Fatal("repository was not assigned correctly")
+	err := service.ProcessPayment(context.Background(), "PAY123")
+	if !errors.Is(err, ErrPaymentVerifierUnavailable) {
+		t.Fatalf("expected verifier unavailable error, got %v", err)
 	}
 }
 
-func TestProcessPayment_Success(t *testing.T) {
+func TestProcessPayment_RecordsProviderVerifiedDetails(t *testing.T) {
+	verified := &models.FeePayment{
+		StudentID:        " STU001 ",
+		GatewayReference: " PAY123 ",
+		AmountPaid:       50000,
+		FeeType:          " SCHOOL_FEES ",
+		Session:          " 2025/2026 ",
+		Status:           " SUCCESSFUL ",
+	}
+	verifier := &paymentVerifierStub{payment: verified}
+	var recorded *models.FeePayment
 	repo := &mockFinancialRepository{
-		checkPaymentExistsFn: func(ctx context.Context, ref string) (bool, error) {
-			if ref != "PAY123" {
-				t.Fatalf("expected payment reference PAY123, got %q", ref)
+		checkPaymentExistsFn: func(_ context.Context, reference string) (bool, error) {
+			if reference != "PAY123" {
+				t.Fatalf("expected normalized reference PAY123, got %q", reference)
 			}
 			return false, nil
 		},
-		recordPaymentFn: func(ctx context.Context, payment *models.FeePayment) error {
-			if payment.StudentID != "STU001" {
-				t.Fatalf("expected student ID STU001, got %q", payment.StudentID)
-			}
-
-			if payment.GatewayReference != "PAY123" {
-				t.Fatalf("expected gateway reference PAY123, got %q", payment.GatewayReference)
-			}
-
-			if payment.AmountPaid != 50000 {
-				t.Fatalf("expected amount 50000, got %f", payment.AmountPaid)
-			}
-
-			if payment.FeeType != "school_fees" {
-				t.Fatalf("expected fee type school_fees, got %q", payment.FeeType)
-			}
-
-			if payment.Session != "2025/2026" {
-				t.Fatalf("expected session 2025/2026, got %q", payment.Session)
-			}
-
-			if payment.Status != "successful" {
-				t.Fatalf("expected status successful, got %q", payment.Status)
-			}
-
+		recordPaymentFn: func(_ context.Context, payment *models.FeePayment) error {
+			recorded = payment
 			return nil
 		},
 	}
+	service := NewPaymentService(repo, nil, verifier)
 
-	service := NewPaymentService(
-		repo,
-		nil,
-	)
-
-	err := service.ProcessPayment(
-		context.Background(),
-		"STU001",
-		"PAY123",
-		50000,
-		"school_fees",
-		"2025/2026",
-	)
-
-	if err != nil {
-		t.Fatalf("expected nil error, got %v", err)
+	if err := service.ProcessPayment(context.Background(), " PAY123 "); err != nil {
+		t.Fatalf("ProcessPayment() error = %v", err)
+	}
+	if verifier.referenceSeen != "PAY123" {
+		t.Fatalf("verifier received reference %q", verifier.referenceSeen)
+	}
+	if recorded == nil {
+		t.Fatal("expected verified payment to be recorded")
+	}
+	if recorded.StudentID != "STU001" ||
+		recorded.GatewayReference != "PAY123" ||
+		recorded.AmountPaid != 50000 ||
+		recorded.FeeType != "school_fees" ||
+		recorded.Session != "2025/2026" ||
+		recorded.Status != "successful" {
+		t.Fatalf("recorded payment does not match normalized provider details: %+v", recorded)
 	}
 }
 
-func TestProcessPayment_ValidationErrors(t *testing.T) {
-	tests := []struct {
-		name      string
-		studentID string
-		ref       string
-		amount    float64
-		feeType   string
-		session   string
-		wantErr   string
-	}{
-		{
-			name:    "missing student ID",
-			ref:     "PAY123",
-			amount:  50000,
-			feeType: "school_fees",
-			session: "2025/2026",
-			wantErr: "student ID is required",
-		},
-		{
-			name:      "missing payment reference",
-			studentID: "STU001",
-			amount:    50000,
-			feeType:   "school_fees",
-			session:   "2025/2026",
-			wantErr:   "payment reference is required",
-		},
-		{
-			name:      "invalid amount",
-			studentID: "STU001",
-			ref:       "PAY123",
-			amount:    0,
-			feeType:   "school_fees",
-			session:   "2025/2026",
-			wantErr:   "amount must be greater than zero",
-		},
-		{
-			name:      "missing fee type",
-			studentID: "STU001",
-			ref:       "PAY123",
-			amount:    50000,
-			session:   "2025/2026",
-			wantErr:   "fee type is required",
-		},
-		{
-			name:      "missing session",
-			studentID: "STU001",
-			ref:       "PAY123",
-			amount:    50000,
-			feeType:   "school_fees",
-			wantErr:   "session is required",
+func TestProcessPayment_RejectsUnsuccessfulProviderPayment(t *testing.T) {
+	repo := &mockFinancialRepository{}
+	verifier := &paymentVerifierStub{
+		payment: &models.FeePayment{
+			StudentID:        "STU001",
+			GatewayReference: "PAY123",
+			AmountPaid:       50000,
+			FeeType:          "school_fees",
+			Session:          "2025/2026",
+			Status:           "pending",
 		},
 	}
+	service := NewPaymentService(repo, nil, verifier)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			service := NewPaymentService(&mockFinancialRepository{}, nil)
-
-			err := service.ProcessPayment(
-				context.Background(),
-				tt.studentID,
-				tt.ref,
-				tt.amount,
-				tt.feeType,
-				tt.session,
-			)
-
-			if err == nil {
-				t.Fatal("expected an error, got nil")
-			}
-
-			if err.Error() != tt.wantErr {
-				t.Fatalf("expected %q, got %q", tt.wantErr, err.Error())
-			}
-		})
+	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+		t.Fatal("expected unsuccessful provider payment to be rejected")
 	}
 }
 
-func TestProcessPayment_DuplicateReference(t *testing.T) {
+func TestProcessPayment_RejectsProviderReferenceMismatch(t *testing.T) {
+	repo := &mockFinancialRepository{}
+	verifier := &paymentVerifierStub{
+		payment: &models.FeePayment{
+			StudentID:        "STU001",
+			GatewayReference: "OTHER",
+			AmountPaid:       50000,
+			FeeType:          "school_fees",
+			Session:          "2025/2026",
+			Status:           "successful",
+		},
+	}
+	service := NewPaymentService(repo, nil, verifier)
+
+	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+		t.Fatal("expected mismatched provider reference to be rejected")
+	}
+}
+
+func TestProcessPayment_RejectsIncompleteProviderDetails(t *testing.T) {
+	recordCalled := false
 	repo := &mockFinancialRepository{
-		checkPaymentExistsFn: func(ctx context.Context, ref string) (bool, error) {
+		recordPaymentFn: func(context.Context, *models.FeePayment) error {
+			recordCalled = true
+			return nil
+		},
+	}
+	verifier := &paymentVerifierStub{
+		payment: &models.FeePayment{
+			GatewayReference: "PAY123",
+			AmountPaid:       50000,
+			FeeType:          "school_fees",
+			Session:          "2025/2026",
+			Status:           "successful",
+		},
+	}
+	service := NewPaymentService(repo, nil, verifier)
+
+	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+		t.Fatal("expected incomplete provider details to be rejected")
+	}
+	if recordCalled {
+		t.Fatal("incomplete provider details must not be recorded")
+	}
+}
+
+func TestProcessPayment_RejectsDuplicateBeforeProviderCall(t *testing.T) {
+	repo := &mockFinancialRepository{
+		checkPaymentExistsFn: func(context.Context, string) (bool, error) {
 			return true, nil
 		},
 	}
+	verifier := &paymentVerifierStub{}
+	service := NewPaymentService(repo, nil, verifier)
 
-	service := NewPaymentService(
-		repo,
-		nil,
-	)
-
-	err := service.ProcessPayment(
-		context.Background(),
-		"STU001",
-		"PAY123",
-		50000,
-		"school_fees",
-		"2025/2026",
-	)
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
+	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+		t.Fatal("expected duplicate reference to be rejected")
 	}
-
-	expected := `payment reference "PAY123" already exists`
-
-	if err.Error() != expected {
-		t.Fatalf("expected %q, got %q", expected, err.Error())
+	if verifier.referenceSeen != "" {
+		t.Fatal("duplicate reference must not be sent to provider")
 	}
 }
 
-func TestProcessPayment_CheckPaymentExistsError(t *testing.T) {
-	repo := &mockFinancialRepository{
-		checkPaymentExistsFn: func(ctx context.Context, ref string) (bool, error) {
-			return false, errors.New("database unavailable")
-		},
-	}
-
+func TestProcessPayment_PropagatesProviderError(t *testing.T) {
+	providerErr := errors.New("provider unavailable")
 	service := NewPaymentService(
-		repo,
+		&mockFinancialRepository{},
 		nil,
+		&paymentVerifierStub{err: providerErr},
 	)
 
-	err := service.ProcessPayment(
-		context.Background(),
-		"STU001",
-		"PAY123",
-		50000,
-		"school_fees",
-		"2025/2026",
-	)
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-
-	expected := "failed to verify payment: database unavailable"
-
-	if err.Error() != expected {
-		t.Fatalf("expected %q, got %q", expected, err.Error())
-	}
-}
-
-func TestProcessPayment_RecordPaymentError(t *testing.T) {
-	repo := &mockFinancialRepository{
-		checkPaymentExistsFn: func(ctx context.Context, ref string) (bool, error) {
-			return false, nil
-		},
-		recordPaymentFn: func(ctx context.Context, payment *models.FeePayment) error {
-			return errors.New("insert failed")
-		},
-	}
-
-	service := NewPaymentService(
-		repo,
-		nil,
-	)
-
-	err := service.ProcessPayment(
-		context.Background(),
-		"STU001",
-		"PAY123",
-		50000,
-		"school_fees",
-		"2025/2026",
-	)
-
-	if err == nil {
-		t.Fatal("expected an error, got nil")
-	}
-
-	expected := "failed to save payment: insert failed"
-
-	if err.Error() != expected {
-		t.Fatalf("expected %q, got %q", expected, err.Error())
-	}
-}
-
-func TestProcessPayment_TrimsInput(t *testing.T) {
-	repo := &mockFinancialRepository{
-		checkPaymentExistsFn: func(ctx context.Context, ref string) (bool, error) {
-			if ref != "PAY123" {
-				t.Fatalf("expected trimmed reference PAY123, got %q", ref)
-			}
-			return false, nil
-		},
-		recordPaymentFn: func(ctx context.Context, payment *models.FeePayment) error {
-			if payment.StudentID != "STU001" {
-				t.Fatalf("expected trimmed student ID STU001, got %q", payment.StudentID)
-			}
-
-			if payment.GatewayReference != "PAY123" {
-				t.Fatalf("expected trimmed gateway reference PAY123, got %q", payment.GatewayReference)
-			}
-
-			if payment.FeeType != "school_fees" {
-				t.Fatalf("expected normalized fee type school_fees, got %q", payment.FeeType)
-			}
-
-			if payment.Session != "2025/2026" {
-				t.Fatalf("expected trimmed session 2025/2026, got %q", payment.Session)
-			}
-
-			return nil
-		},
-	}
-
-	service := NewPaymentService(
-		repo,
-		nil,
-	)
-
-	err := service.ProcessPayment(
-		context.Background(),
-		"  STU001  ",
-		"  PAY123  ",
-		50000,
-		"  SCHOOL_FEES  ",
-		"  2025/2026  ",
-	)
-
-	if err != nil {
-		t.Fatalf("expected nil error, got %v", err)
+	err := service.ProcessPayment(context.Background(), "PAY123")
+	if !errors.Is(err, providerErr) {
+		t.Fatalf("expected provider error %v, got %v", providerErr, err)
 	}
 }

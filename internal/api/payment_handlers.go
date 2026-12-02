@@ -2,7 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"campuscore/internal/services"
 )
 
 // PaymentHandler handles payment requests.
@@ -19,11 +22,7 @@ func NewPaymentHandler(paymentService PaymentService) *PaymentHandler {
 
 // PaymentRequest represents a payment request.
 type PaymentRequest struct {
-	StudentID string  `json:"student_id"`
-	Reference string  `json:"reference"`
-	Amount    float64 `json:"amount"`
-	FeeType   string  `json:"fee_type"`
-	Session   string  `json:"session"`
+	Reference string `json:"reference"`
 }
 
 // VerifyPayment validates and records a payment.
@@ -44,14 +43,14 @@ func (h *PaymentHandler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
 
 	err := h.paymentService.ProcessPayment(
 		r.Context(),
-		req.StudentID,
 		req.Reference,
-		req.Amount,
-		req.FeeType,
-		req.Session,
 	)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
+		status := http.StatusBadRequest
+		if errors.Is(err, services.ErrPaymentVerifierUnavailable) {
+			status = http.StatusServiceUnavailable
+		}
+		w.WriteHeader(status)
 
 		_ = json.NewEncoder(w).Encode(map[string]string{
 			"error": err.Error(),

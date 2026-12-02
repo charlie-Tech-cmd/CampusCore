@@ -297,6 +297,9 @@ func TestLogin_Success(t *testing.T) {
 	if !cookie.HttpOnly {
 		t.Fatal("expected HttpOnly cookie")
 	}
+	if !cookie.Secure {
+		t.Fatal("expected Secure cookie by default")
+	}
 
 	var response map[string]any
 

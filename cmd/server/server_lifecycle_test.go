@@ -12,7 +12,7 @@ import (
 
 func TestStartServerReportsUnexpectedListenError(t *testing.T) {
 	server := &http.Server{Addr: "127.0.0.1:-1"}
-	serverErrors := startServer(server)
+	serverErrors := startServer(server, "", "")
 
 	select {
 	case err := <-serverErrors:
@@ -21,6 +21,19 @@ func TestStartServerReportsUnexpectedListenError(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for the listener error")
+	}
+}
+
+func TestStartServerRejectsPartialTLSConfiguration(t *testing.T) {
+	serverErrors := startServer(&http.Server{Addr: "127.0.0.1:0"}, "server.crt", "")
+
+	select {
+	case err := <-serverErrors:
+		if err == nil {
+			t.Fatal("expected a TLS configuration error, got nil")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for TLS configuration error")
 	}
 }
 

@@ -10,6 +10,12 @@ import (
 	"campuscore/internal/services"
 )
 
+const (
+	attendanceRoleAdmin    = "admin"
+	attendanceRoleStudent  = "student"
+	attendanceRoleLecturer = "lecturer"
+)
+
 type AttendanceHandler struct {
 	service *services.AttendanceService
 }
@@ -81,18 +87,30 @@ func (h *AttendanceHandler) GetAttendance(
 		return
 	}
 
-	if middleware.CurrentUserRole(r) == "student" {
-		userID := middleware.CurrentUserID(r)
-
+	userID := middleware.CurrentUserID(r)
+	switch middleware.CurrentUserRole(r) {
+	case attendanceRoleStudent:
 		if userID == "" {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-
 		if record.StudentID != userID {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
+	case attendanceRoleLecturer:
+		if userID == "" {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if record.LecturerID != userID {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+	case attendanceRoleAdmin:
+	default:
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -109,6 +127,10 @@ func (h *AttendanceHandler) ListAttendance(
 ) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if middleware.CurrentUserRole(r) != attendanceRoleAdmin {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -136,8 +158,8 @@ func (h *AttendanceHandler) ListStudentAttendance(
 	}
 
 	studentID := r.URL.Query().Get("student_id")
-
-	if middleware.CurrentUserRole(r) == "student" {
+	switch middleware.CurrentUserRole(r) {
+	case attendanceRoleStudent:
 		authenticatedStudentID := middleware.CurrentUserID(r)
 
 		if authenticatedStudentID == "" {
@@ -151,6 +173,14 @@ func (h *AttendanceHandler) ListStudentAttendance(
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+	case attendanceRoleAdmin:
+		if studentID == "" {
+			http.Error(w, "student_id is required", http.StatusBadRequest)
+			return
+		}
+	default:
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
 	}
 
 	records, err := h.service.ListStudentAttendance(studentID)
@@ -173,6 +203,10 @@ func (h *AttendanceHandler) ListCourseAttendance(
 ) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if middleware.CurrentUserRole(r) != attendanceRoleAdmin {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -202,6 +236,28 @@ func (h *AttendanceHandler) ListLecturerAttendance(
 	}
 
 	lecturerID := r.URL.Query().Get("lecturer_id")
+	switch middleware.CurrentUserRole(r) {
+	case attendanceRoleLecturer:
+		authenticatedLecturerID := middleware.CurrentUserID(r)
+		if authenticatedLecturerID == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if lecturerID == "" {
+			lecturerID = authenticatedLecturerID
+		} else if lecturerID != authenticatedLecturerID {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	case attendanceRoleAdmin:
+		if lecturerID == "" {
+			http.Error(w, "lecturer_id is required", http.StatusBadRequest)
+			return
+		}
+	default:
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 
 	records, err := h.service.ListLecturerAttendance(lecturerID)
 	if err != nil {

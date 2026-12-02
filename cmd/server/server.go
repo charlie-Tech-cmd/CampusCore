@@ -15,7 +15,7 @@ import (
 )
 
 // Background worker.
-func newServer(db *sql.DB, cfg config.ServerConfig) (*http.Server, *notification.Worker) {
+func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig) (*http.Server, *notification.Worker) {
 	worker := notification.NewWorker(100)
 	worker.Start()
 
@@ -54,6 +54,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig) (*http.Server, *notification
 	paymentService := services.NewPaymentService(
 		finRepo,
 		notificationService,
+		nil,
 	)
 	governanceService := governance.NewEngine(govRepo)
 
@@ -96,7 +97,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig) (*http.Server, *notification
 	)
 
 	// Handlers.
-	authHandler := api.NewAuthHandler(userRepo, sessionManager)
+	authHandler := api.NewAuthHandler(userRepo, sessionManager, authCfg.CookieSecure)
 	refreshHandler := api.NewRefreshHandler()
 
 	studentHandler := api.NewStudentHandler(
@@ -174,6 +175,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig) (*http.Server, *notification
 		attendanceHandler,
 		admissionHandler,
 		transcriptHandler,
+		userHandler,
 	)
 
 	mux.HandleFunc(
@@ -205,17 +207,6 @@ func newServer(db *sql.DB, cfg config.ServerConfig) (*http.Server, *notification
 		"/POST/reports/dashboard",
 		reportHandler.DashboardSummary,
 	)
-
-	mux.HandleFunc("/students/profile", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			userHandler.GetProfile(w, r)
-		case http.MethodPut:
-			userHandler.UpdateProfile(w, r)
-		default:
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		}
-	})
 
 	mux.Handle(
 		"/api/student/dashboard",

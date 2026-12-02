@@ -3,8 +3,10 @@ package config
 import "time"
 
 type ServerConfig struct {
-	Host string
-	Port string
+	Host        string
+	Port        string
+	TLSCertFile string
+	TLSKeyFile  string
 
 	ReadTimeout     time.Duration
 	WriteTimeout    time.Duration
@@ -19,6 +21,8 @@ func loadServerConfig() ServerConfig {
 	return ServerConfig{
 		Host:            getEnv("SERVER_HOST", "0.0.0.0"),
 		Port:            port,
+		TLSCertFile:     getEnv("TLS_CERT_FILE", ""),
+		TLSKeyFile:      getEnv("TLS_KEY_FILE", ""),
 		ReadTimeout:     getEnvAsDuration("SERVER_READ_TIMEOUT", "15s"),
 		WriteTimeout:    getEnvAsDuration("SERVER_WRITE_TIMEOUT", "15s"),
 		IdleTimeout:     getEnvAsDuration("SERVER_IDLE_TIMEOUT", "60s"),

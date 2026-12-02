@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"campuscore/internal/middleware"
 	"campuscore/internal/models"
 	"campuscore/internal/services"
 )
@@ -27,7 +28,11 @@ func (h *UserHandler) GetProfile(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	userID := r.URL.Query().Get("id")
+	userID := middleware.CurrentUserID(r)
+	if userID == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 
 	profile, err := h.service.GetProfile(userID)
 	if err != nil {
@@ -47,6 +52,14 @@ func (h *UserHandler) GetProfile(
 	json.NewEncoder(w).Encode(profile)
 }
 
+type profileUpdateRequest struct {
+	Surname    string `json:"surname"`
+	FirstName  string `json:"first_name"`
+	MiddleName string `json:"middle_name"`
+	Email      string `json:"email"`
+	Phone      string `json:"phone"`
+}
+
 // UpdateProfile updates a user's profile.
 func (h *UserHandler) UpdateProfile(
 	w http.ResponseWriter,
@@ -61,15 +74,30 @@ func (h *UserHandler) UpdateProfile(
 		return
 	}
 
-	var user models.User
+	userID := middleware.CurrentUserID(r)
+	if userID == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 
-	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+	var request profileUpdateRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 		http.Error(
 			w,
 			"invalid request body",
 			http.StatusBadRequest,
 		)
 		return
+	}
+
+	user := models.User{
+		ID:         userID,
+		Surname:    request.Surname,
+		FirstName:  request.FirstName,
+		MiddleName: request.MiddleName,
+		Email:      request.Email,
+		Phone:      request.Phone,
 	}
 
 	if err := h.service.UpdateProfile(&user); err != nil {

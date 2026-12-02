@@ -13,15 +13,22 @@ import (
 
 // AuthHandler coordinates network data transitions for system access controls.
 type AuthHandler struct {
-	userRepo   models.UserRepository
-	sessionMgr *auth.SessionManager
+	userRepo     models.UserRepository
+	sessionMgr   *auth.SessionManager
+	cookieSecure bool
 }
 
 // NewAuthHandler instantiates our authentication endpoint controller.
-func NewAuthHandler(ur models.UserRepository, sm *auth.SessionManager) *AuthHandler {
+func NewAuthHandler(ur models.UserRepository, sm *auth.SessionManager, cookieSecure ...bool) *AuthHandler {
+	secure := true
+	if len(cookieSecure) > 0 {
+		secure = cookieSecure[0]
+	}
+
 	return &AuthHandler{
-		userRepo:   ur,
-		sessionMgr: sm,
+		userRepo:     ur,
+		sessionMgr:   sm,
+		cookieSecure: secure,
 	}
 }
 
@@ -119,7 +126,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		Expires:  time.Now().Add(5 * time.Minute),
 		HttpOnly: true,
-		Secure:   false, // Change to true in production
+		Secure:   h.cookieSecure,
 		SameSite: http.SameSiteStrictMode,
 	})
 
@@ -276,6 +283,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		Expires:  time.Unix(0, 0),
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   h.cookieSecure,
 	})
 
 	w.Header().Set("Content-Type", "application/json")

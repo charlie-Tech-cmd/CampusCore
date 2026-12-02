@@ -9,50 +9,45 @@ import (
 	"campuscore/internal/models"
 )
 
+var ErrPaymentVerifierUnavailable = errors.New("payment verification is not configured")
+
+// PaymentVerifier retrieves authoritative payment details from the configured provider.
+type PaymentVerifier interface {
+	VerifyPayment(ctx context.Context, gatewayRef string) (*models.FeePayment, error)
+}
+
 // PaymentService handles payment operations.
 type PaymentService struct {
 	repo         models.FinancialRepository
 	notification *NotificationService
+	verifier     PaymentVerifier
 }
 
 // NewPaymentService creates a PaymentService.
 func NewPaymentService(
 	repo models.FinancialRepository,
 	notification *NotificationService,
+	verifier PaymentVerifier,
 ) *PaymentService {
 
 	return &PaymentService{
 		repo:         repo,
 		notification: notification,
+		verifier:     verifier,
 	}
 }
 
-// ProcessPayment validates and records a payment.
+// ProcessPayment verifies a provider reference and records only provider-confirmed details.
 func (s *PaymentService) ProcessPayment(
 	ctx context.Context,
-	studentID,
 	gatewayRef string,
-	amount float64,
-	feeType,
-	session string,
 ) error {
-
-	studentID = strings.TrimSpace(studentID)
 	gatewayRef = strings.TrimSpace(gatewayRef)
-	feeType = strings.TrimSpace(strings.ToLower(feeType))
-	session = strings.TrimSpace(session)
-
-	switch {
-	case studentID == "":
-		return errors.New("student ID is required")
-	case gatewayRef == "":
+	if gatewayRef == "" {
 		return errors.New("payment reference is required")
-	case amount <= 0:
-		return errors.New("amount must be greater than zero")
-	case feeType == "":
-		return errors.New("fee type is required")
-	case session == "":
-		return errors.New("session is required")
+	}
+	if s.verifier == nil {
+		return ErrPaymentVerifierUnavailable
 	}
 
 	exists, err := s.repo.CheckPaymentExists(ctx, gatewayRef)
@@ -64,13 +59,32 @@ func (s *PaymentService) ProcessPayment(
 		return fmt.Errorf("payment reference %q already exists", gatewayRef)
 	}
 
-	payment := &models.FeePayment{
-		StudentID:        studentID,
-		GatewayReference: gatewayRef,
-		AmountPaid:       amount,
-		FeeType:          feeType,
-		Session:          session,
-		Status:           "successful",
+	payment, err := s.verifier.VerifyPayment(ctx, gatewayRef)
+	if err != nil {
+		return fmt.Errorf("failed to verify payment with provider: %w", err)
+	}
+	if payment == nil {
+		return errors.New("payment provider returned no payment")
+	}
+
+	payment = &models.FeePayment{
+		StudentID:        strings.TrimSpace(payment.StudentID),
+		GatewayReference: strings.TrimSpace(payment.GatewayReference),
+		AmountPaid:       payment.AmountPaid,
+		FeeType:          strings.TrimSpace(strings.ToLower(payment.FeeType)),
+		Session:          strings.TrimSpace(payment.Session),
+		Status:           strings.TrimSpace(strings.ToLower(payment.Status)),
+		PaidAt:           payment.PaidAt,
+	}
+	if payment.GatewayReference != gatewayRef {
+		return errors.New("payment provider returned a different reference")
+	}
+	if payment.Status != "successful" {
+		return errors.New("payment has not been successfully verified")
+	}
+	if payment.StudentID == "" || payment.AmountPaid <= 0 ||
+		payment.FeeType == "" || payment.Session == "" {
+		return errors.New("payment provider returned incomplete payment details")
 	}
 
 	if err := s.repo.RecordPayment(ctx, payment); err != nil {
@@ -79,8 +93,8 @@ func (s *PaymentService) ProcessPayment(
 
 	if s.notification != nil {
 		if err := s.notification.NotifyPayment(
-			studentID,
-			amount,
+			payment.StudentID,
+			payment.AmountPaid,
 		); err != nil {
 			// Don't fail the payment because a notification failed.
 			fmt.Printf("notification error: %v\n", err)

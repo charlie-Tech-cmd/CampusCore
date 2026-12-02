@@ -8,6 +8,7 @@ import (
 
 func validConfigForValidationTests() *Config {
 	return &Config{
+		Environment: "test",
 		Server: ServerConfig{
 			Host:            "localhost",
 			Port:            "8080",
@@ -40,6 +41,55 @@ func validConfigForValidationTests() *Config {
 			RetryDelay:      5 * time.Second,
 			ShutdownTimeout: 30 * time.Second,
 		},
+	}
+}
+
+func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
+	tests := []struct {
+		name        string
+		configure   func(*Config)
+		wantErrText string
+	}{
+		{
+			name:        "missing TLS files",
+			configure:   func(*Config) {},
+			wantErrText: "TLS certificate and key files are required in production",
+		},
+		{
+			name: "insecure authentication cookie",
+			configure: func(cfg *Config) {
+				cfg.Server.TLSCertFile = "server.crt"
+				cfg.Server.TLSKeyFile = "server.key"
+			},
+			wantErrText: "secure authentication cookies are required in production",
+		},
+		{
+			name: "valid production configuration",
+			configure: func(cfg *Config) {
+				cfg.Server.TLSCertFile = "server.crt"
+				cfg.Server.TLSKeyFile = "server.key"
+				cfg.Auth.CookieSecure = true
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := validConfigForValidationTests()
+			cfg.Environment = "production"
+			tt.configure(cfg)
+
+			err := Validate(cfg)
+			if tt.wantErrText == "" {
+				if err != nil {
+					t.Fatalf("Validate() returned unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErrText) {
+				t.Fatalf("Validate() error = %v, want it to contain %q", err, tt.wantErrText)
+			}
+		})
 	}
 }
 

@@ -8,7 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	// "campuscore/internal/models"
+
+	"campuscore/internal/services"
 )
 
 func TestNewPaymentHandler(t *testing.T) {
@@ -64,27 +65,17 @@ func TestVerifyPayment_InvalidJSON(t *testing.T) {
 
 func TestVerifyPayment_ServiceError(t *testing.T) {
 	service := &mockPaymentService{
-		processPaymentFunc: func(
-			ctx context.Context,
-			studentID,
-			reference string,
-			amount float64,
-			feeType,
-			session string,
-		) error {
+		processPaymentFunc: func(_ context.Context, reference string) error {
+			if reference != "REF123" {
+				t.Fatalf("expected reference REF123, got %q", reference)
+			}
 			return errors.New("payment failed")
 		},
 	}
 
 	handler := NewPaymentHandler(service)
 
-	body := `{
-		"student_id":"STU001",
-		"reference":"REF123",
-		"amount":5000,
-		"fee_type":"school",
-		"session":"2026/2027"
-	}`
+	body := `{"reference":"REF123","student_id":"ATTACKER","amount":1}`
 
 	req := httptest.NewRequest(
 		http.MethodPost,
@@ -104,29 +95,35 @@ func TestVerifyPayment_ServiceError(t *testing.T) {
 	}
 }
 
+func TestVerifyPayment_UnconfiguredVerifier(t *testing.T) {
+	handler := NewPaymentHandler(&mockPaymentService{
+		processPaymentFunc: func(context.Context, string) error {
+			return services.ErrPaymentVerifierUnavailable
+		},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/payment", strings.NewReader(`{"reference":"REF123"}`))
+	rec := httptest.NewRecorder()
+
+	handler.VerifyPayment(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected %d, got %d", http.StatusServiceUnavailable, rec.Code)
+	}
+}
+
 func TestVerifyPayment_Success(t *testing.T) {
 	service := &mockPaymentService{
-		processPaymentFunc: func(
-			ctx context.Context,
-			studentID,
-			reference string,
-			amount float64,
-			feeType,
-			session string,
-		) error {
+		processPaymentFunc: func(_ context.Context, reference string) error {
+			if reference != "REF123" {
+				t.Fatalf("expected reference REF123, got %q", reference)
+			}
 			return nil
 		},
 	}
 
 	handler := NewPaymentHandler(service)
 
-	body := `{
-		"student_id":"STU001",
-		"reference":"REF123",
-		"amount":5000,
-		"fee_type":"school",
-		"session":"2026/2027"
-	}`
+	body := `{"reference":"REF123","student_id":"ATTACKER","amount":1}`
 
 	req := httptest.NewRequest(
 		http.MethodPost,

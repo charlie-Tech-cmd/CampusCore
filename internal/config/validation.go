@@ -24,6 +24,23 @@ func Validate(cfg *Config) error {
 		return errors.New("server port cannot be empty")
 	}
 
+	if (cfg.Server.TLSCertFile == "") != (cfg.Server.TLSKeyFile == "") {
+		return errors.New("both TLS certificate and key files must be configured")
+	}
+
+	switch strings.ToLower(strings.TrimSpace(cfg.Environment)) {
+	case "development", "test":
+	case "production":
+		if cfg.Server.TLSCertFile == "" {
+			return errors.New("TLS certificate and key files are required in production")
+		}
+		if !cfg.Auth.CookieSecure {
+			return errors.New("secure authentication cookies are required in production")
+		}
+	default:
+		return errors.New("environment must be development, test, or production")
+	}
+
 	if cfg.Server.ReadTimeout <= 0 {
 		return errors.New("server read timeout must be greater than zero")
 	}

@@ -24,6 +24,7 @@ func registerRoutes(
 	attendanceHandler *api.AttendanceHandler,
 	admissionHandler *api.AdmissionHandler,
 	transcriptHandler *api.TranscriptHandler,
+	userHandler *api.UserHandler,
 ) *http.ServeMux {
 
 	mux := http.NewServeMux()
@@ -32,10 +33,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/results/submit",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(resultHandler.Submit),
 			),
 		),
@@ -55,10 +53,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/results/course",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(resultHandler.CourseResults),
 			),
 		),
@@ -67,10 +62,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/results/update",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(resultHandler.Update),
 			),
 		),
@@ -79,10 +71,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/results/delete",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(resultHandler.Delete),
 			),
 		),
@@ -178,19 +167,20 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/attendance/get",
 		authMiddleware.Authenticate(
-			http.HandlerFunc(attendanceHandler.GetAttendance),
+			authMiddleware.RequireRole(
+				"student",
+				"lecturer",
+				"admin",
+			)(
+				http.HandlerFunc(attendanceHandler.GetAttendance),
+			),
 		),
 	)
 
 	mux.Handle(
 		"/api/v1/attendance/list",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"HOD",
-				"dean",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(attendanceHandler.ListAttendance),
 			),
 		),
@@ -199,21 +189,27 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/attendance/student",
 		authMiddleware.Authenticate(
-			http.HandlerFunc(attendanceHandler.ListStudentAttendance),
+			authMiddleware.RequireRole("student", "admin")(
+				http.HandlerFunc(attendanceHandler.ListStudentAttendance),
+			),
 		),
 	)
 
 	mux.Handle(
 		"/api/v1/attendance/course",
 		authMiddleware.Authenticate(
-			http.HandlerFunc(attendanceHandler.ListCourseAttendance),
+			authMiddleware.RequireRole("admin")(
+				http.HandlerFunc(attendanceHandler.ListCourseAttendance),
+			),
 		),
 	)
 
 	mux.Handle(
 		"/api/v1/attendance/lecturer",
 		authMiddleware.Authenticate(
-			http.HandlerFunc(attendanceHandler.ListLecturerAttendance),
+			authMiddleware.RequireRole("lecturer", "admin")(
+				http.HandlerFunc(attendanceHandler.ListLecturerAttendance),
+			),
 		),
 	)
 
@@ -299,7 +295,22 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/payments",
 		authMiddleware.Authenticate(
-			http.HandlerFunc(paymentHandler.VerifyPayment),
+			authMiddleware.RequireRole("bursar", "admin")(
+				http.HandlerFunc(paymentHandler.VerifyPayment),
+			),
+		),
+	)
+
+	mux.Handle(
+		"GET /students/profile",
+		authMiddleware.Authenticate(
+			http.HandlerFunc(userHandler.GetProfile),
+		),
+	)
+	mux.Handle(
+		"PUT /students/profile",
+		authMiddleware.Authenticate(
+			http.HandlerFunc(userHandler.UpdateProfile),
 		),
 	)
 
