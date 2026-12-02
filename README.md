@@ -267,6 +267,24 @@ go run ./cmd/server
 
 ```bash
 go test ./...
+go vet ./...
+go build ./...
+go test -race ./...
+```
+
+The race detector requires a CGO-enabled toolchain and a supported C compiler.
+The migration integration test runs when
+`CAMPUSCORE_MIGRATION_TEST_DATABASE_URL` is set. Use only a disposable,
+empty PostgreSQL database whose name ends in `_migration_test`; CI provisions
+an isolated PostgreSQL service for this check.
+
+Frontend checks (run from `frontend/`):
+
+```bash
+npm ci
+npm test
+npm run lint
+npm run build
 ```
 
 ### Format Code
