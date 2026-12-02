@@ -37,6 +37,10 @@ func (h *AttendanceHandler) MarkAttendance(
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if middleware.CurrentUserRole(r) != attendanceRoleAdmin {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 
 	var record models.Attendance
 	record.InstitutionID = middleware.CurrentInstitutionID(r)
@@ -308,6 +312,10 @@ func (h *AttendanceHandler) UpdateAttendance(
 ) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if middleware.CurrentUserRole(r) != attendanceRoleAdmin {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 

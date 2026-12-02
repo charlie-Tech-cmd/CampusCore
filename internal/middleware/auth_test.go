@@ -5,15 +5,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"campuscore/internal/auth"
 	"campuscore/internal/models"
 	"campuscore/internal/tenant"
 )
 
+func testAuthGatekeeper(sm *auth.SessionManager) *AuthGatekeeper {
+	return NewAuthGatekeeper(sm, auth.NewMemorySessionRevocationStore())
+}
+
 func TestAuthenticate_MissingCookie(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	handler := gatekeeper.Authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("handler should not be called")
@@ -31,7 +36,7 @@ func TestAuthenticate_MissingCookie(t *testing.T) {
 
 func TestAuthenticate_InvalidSession(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	handler := gatekeeper.Authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("handler should not be called")
@@ -54,7 +59,7 @@ func TestAuthenticate_InvalidSession(t *testing.T) {
 
 func TestAuthenticate_ValidSession(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
@@ -96,7 +101,7 @@ func TestAuthenticate_ValidSession(t *testing.T) {
 
 func TestAuthenticate_RejectsSessionFromDifferentInstitution(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 	token, err := sm.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +124,7 @@ func TestAuthenticate_RejectsSessionFromDifferentInstitution(t *testing.T) {
 
 func TestRequireRole_NoContext(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	handler := gatekeeper.RequireRole(models.RoleStudent)(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +144,7 @@ func TestRequireRole_NoContext(t *testing.T) {
 
 func TestRequireRole_Authorized(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	session := &auth.Session{
 		UserID: "STU001",
@@ -173,7 +178,7 @@ func TestRequireRole_Authorized(t *testing.T) {
 
 func TestRequireRole_Forbidden(t *testing.T) {
 	sm := auth.NewSessionManager()
-	gatekeeper := NewAuthGatekeeper(sm)
+	gatekeeper := testAuthGatekeeper(sm)
 
 	session := &auth.Session{
 		UserID: "STU001",
@@ -204,15 +209,21 @@ func withSession(r *http.Request, session *auth.Session) context.Context {
 
 func TestJWTAuth_PopulatesSessionContext(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret-for-jwt-middleware")
+	sessionManager := auth.NewSessionManager()
+	sessionID, err := sessionManager.CreateSession("STU001", "student", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revocationStore := auth.NewMemorySessionRevocationStore()
 
-	token, err := auth.GenerateAccessToken("STU001", "student", 1)
+	token, err := auth.GenerateAccessTokenForSession("STU001", "student", 1, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	called := false
 
-	handler := JWTAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := JWTAuth(revocationStore, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 
 		session, ok := r.Context().Value(UserContextKey).(*auth.Session)
@@ -257,7 +268,7 @@ func TestJWTAuth_PopulatesSessionContext(t *testing.T) {
 }
 
 func TestJWTAuth_RejectsInvalidToken(t *testing.T) {
-	handler := JWTAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := JWTAuth(auth.NewMemorySessionRevocationStore(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("handler should not be called")
 	}))
 
@@ -279,12 +290,18 @@ func TestJWTAuth_RejectsInvalidToken(t *testing.T) {
 
 func TestJWTAuth_RejectsTokenFromDifferentInstitution(t *testing.T) {
 	t.Setenv("JWT_SECRET", "test-secret-for-jwt-middleware")
-	token, err := auth.GenerateAccessToken("STU001", "student", 1)
+	sessionManager := auth.NewSessionManager()
+	sessionID, err := sessionManager.CreateSession("STU001", "student", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revocationStore := auth.NewMemorySessionRevocationStore()
+	token, err := auth.GenerateAccessTokenForSession("STU001", "student", 1, sessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	handler := JWTAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	handler := JWTAuth(revocationStore, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("handler should not be called for a different institution")
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
@@ -296,5 +313,36 @@ func TestJWTAuth_RejectsTokenFromDifferentInstitution(t *testing.T) {
 
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("expected %d, got %d", http.StatusForbidden, rr.Code)
+	}
+}
+
+func TestJWTAuth_RejectsRevokedSession(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret-for-jwt-middleware")
+	sessionManager := auth.NewSessionManager()
+	sessionID, err := sessionManager.CreateSession("STU001", "student", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revocationStore := auth.NewMemorySessionRevocationStore()
+	token, err := auth.GenerateAccessTokenForSession("STU001", "student", 1, sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := revocationStore.RevokeSession(context.Background(), sessionID, time.Now().Add(auth.RefreshTokenDuration)); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := JWTAuth(revocationStore, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler should not be called for a revoked session")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req = req.WithContext(tenant.WithInstitutionID(req.Context(), 1))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected %d, got %d", http.StatusUnauthorized, rr.Code)
 	}
 }

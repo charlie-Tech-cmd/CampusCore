@@ -13,22 +13,29 @@ import (
 
 // AuthHandler coordinates network data transitions for system access controls.
 type AuthHandler struct {
-	userRepo     models.UserRepository
-	sessionMgr   *auth.SessionManager
-	cookieSecure bool
+	userRepo        models.UserRepository
+	sessionMgr      *auth.SessionManager
+	revocationStore auth.SessionRevocationStore
+	cookieSecure    bool
 }
 
 // NewAuthHandler instantiates our authentication endpoint controller.
-func NewAuthHandler(ur models.UserRepository, sm *auth.SessionManager, cookieSecure ...bool) *AuthHandler {
+func NewAuthHandler(
+	ur models.UserRepository,
+	sm *auth.SessionManager,
+	revocationStore auth.SessionRevocationStore,
+	cookieSecure ...bool,
+) *AuthHandler {
 	secure := true
 	if len(cookieSecure) > 0 {
 		secure = cookieSecure[0]
 	}
 
 	return &AuthHandler{
-		userRepo:     ur,
-		sessionMgr:   sm,
-		cookieSecure: secure,
+		userRepo:        ur,
+		sessionMgr:      sm,
+		revocationStore: revocationStore,
+		cookieSecure:    secure,
 	}
 }
 
@@ -102,13 +109,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Create JWT.
-	accessToken, err := auth.GenerateAccessToken(
+	accessToken, err := auth.GenerateAccessTokenForSession(
 		user.ID,
 		string(user.Role),
 		institutionID,
+		sessionToken,
 	)
 
 	if err != nil {
+		h.sessionMgr.RevokeSession(sessionToken)
 		log.Printf("GenerateAccessToken failed: %v", err)
 
 		http.Error(
@@ -118,12 +127,14 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
-	refreshToken, err := auth.GenerateRefreshToken(
+	refreshToken, err := auth.GenerateRefreshTokenForSession(
 		user.ID,
 		string(user.Role),
 		institutionID,
+		sessionToken,
 	)
 	if err != nil {
+		h.sessionMgr.RevokeSession(sessionToken)
 		log.Printf("GenerateRefreshToken failed: %v", err)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)
@@ -180,10 +191,29 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 // Logout revokes the current session.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie("session_token")
-	if err == nil {
-		h.sessionMgr.RevokeSession(cookie.Value)
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
 	}
+	session, ok := r.Context().Value(middleware.UserContextKey).(*auth.Session)
+	if !ok || session == nil || session.SessionID == "" {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
+	}
+	if h.revocationStore == nil {
+		http.Error(w, "session revocation unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if err := h.revocationStore.RevokeSession(
+		r.Context(),
+		session.SessionID,
+		time.Now().Add(auth.RefreshTokenDuration),
+	); err != nil {
+		log.Printf("session revocation failed: %v", err)
+		http.Error(w, "failed to revoke session", http.StatusInternalServerError)
+		return
+	}
+	h.sessionMgr.RevokeSession(session.SessionID)
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session_token",

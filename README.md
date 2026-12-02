@@ -318,7 +318,8 @@ CampusCore is actively evolving into a comprehensive academic management platfor
 
 Recent milestones include:
 
-- JWT authentication with refresh token support
+- Session-bound JWT access and refresh tokens with PostgreSQL-backed logout revocation
+- Attendance writes are admin-only until lecturer-course assignments can be verified
 - Complete academic management foundation
 - Transcript generation engine
 - PostgreSQL repository layer

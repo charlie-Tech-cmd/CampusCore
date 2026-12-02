@@ -19,13 +19,15 @@ const (
 
 // AuthGatekeeper wraps our route processing to enforce global identity authorization.
 type AuthGatekeeper struct {
-	sessionMgr *auth.SessionManager
+	sessionMgr      *auth.SessionManager
+	revocationStore auth.SessionRevocationStore
 }
 
 // NewAuthGatekeeper instantiates our gateway structure with the session engine handle.
-func NewAuthGatekeeper(sm *auth.SessionManager) *AuthGatekeeper {
+func NewAuthGatekeeper(sm *auth.SessionManager, revocationStore auth.SessionRevocationStore) *AuthGatekeeper {
 	return &AuthGatekeeper{
-		sessionMgr: sm,
+		sessionMgr:      sm,
+		revocationStore: revocationStore,
 	}
 }
 
@@ -40,6 +42,20 @@ func (ag *AuthGatekeeper) Authenticate(next http.Handler) http.Handler {
 
 			session, err := ag.sessionMgr.ValidateSession(cookie.Value)
 			if err == nil {
+				if ag.revocationStore == nil {
+					http.Error(w, "session validation unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				revoked, err := ag.revocationStore.IsSessionRevoked(r.Context(), session.SessionID)
+				if err != nil {
+					log.Printf("session revocation lookup failed: %v", err)
+					http.Error(w, "unable to validate session", http.StatusServiceUnavailable)
+					return
+				}
+				if revoked {
+					http.Error(w, "Unauthorized", http.StatusUnauthorized)
+					return
+				}
 				if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != session.InstitutionID {
 					http.Error(w, "Forbidden", http.StatusForbidden)
 					return
@@ -64,6 +80,24 @@ func (ag *AuthGatekeeper) Authenticate(next http.Handler) http.Handler {
 
 			claims, err := auth.ValidateAccessToken(token)
 			if err == nil {
+				if claims.ID == "" {
+					http.Error(w, "Unauthorized", http.StatusUnauthorized)
+					return
+				}
+				if ag.revocationStore == nil {
+					http.Error(w, "session validation unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				revoked, err := ag.revocationStore.IsSessionRevoked(r.Context(), claims.ID)
+				if err != nil {
+					log.Printf("session revocation lookup failed: %v", err)
+					http.Error(w, "unable to validate session", http.StatusServiceUnavailable)
+					return
+				}
+				if revoked {
+					http.Error(w, "Unauthorized", http.StatusUnauthorized)
+					return
+				}
 				if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != claims.InstitutionID {
 					http.Error(w, "Forbidden", http.StatusForbidden)
 					return
@@ -73,8 +107,8 @@ func (ag *AuthGatekeeper) Authenticate(next http.Handler) http.Handler {
 					UserID:        claims.UserID,
 					Role:          claims.Role,
 					InstitutionID: claims.InstitutionID,
+					SessionID:     claims.ID,
 				}
-
 				ctx := context.WithValue(r.Context(), UserContextKey, session)
 				ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
 				ctx = context.WithValue(ctx, UserRoleContextKey, claims.Role)

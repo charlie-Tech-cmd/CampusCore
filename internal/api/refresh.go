@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"campuscore/internal/auth"
@@ -9,11 +10,13 @@ import (
 )
 
 // RefreshHandler issues a new access token from a valid refresh token.
-type RefreshHandler struct{}
+type RefreshHandler struct {
+	revocationStore auth.SessionRevocationStore
+}
 
 // NewRefreshHandler creates a refresh handler.
-func NewRefreshHandler() *RefreshHandler {
-	return &RefreshHandler{}
+func NewRefreshHandler(revocationStore auth.SessionRevocationStore) *RefreshHandler {
+	return &RefreshHandler{revocationStore: revocationStore}
 }
 
 // RefreshRequest represents the incoming refresh token payload.
@@ -66,11 +69,30 @@ func (h *RefreshHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid or expired refresh token", http.StatusUnauthorized)
 		return
 	}
+	if claims.ID == "" {
+		http.Error(w, "Invalid or expired refresh token", http.StatusUnauthorized)
+		return
+	}
+	if h.revocationStore == nil {
+		http.Error(w, "refresh token validation unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	revoked, err := h.revocationStore.IsSessionRevoked(r.Context(), claims.ID)
+	if err != nil {
+		log.Printf("refresh session revocation lookup failed: %v", err)
+		http.Error(w, "unable to validate refresh token", http.StatusServiceUnavailable)
+		return
+	}
+	if revoked {
+		http.Error(w, "Invalid or expired refresh token", http.StatusUnauthorized)
+		return
+	}
 
-	accessToken, err := auth.GenerateAccessToken(
+	accessToken, err := auth.GenerateAccessTokenForSession(
 		claims.UserID,
 		claims.Role,
 		claims.InstitutionID,
+		claims.ID,
 	)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

@@ -18,8 +18,9 @@ import (
 
 func TestNewAuthHandler(t *testing.T) {
 	sessionMgr := auth.NewSessionManager()
+	revocationStore := auth.NewMemorySessionRevocationStore()
 
-	handler := NewAuthHandler(nil, sessionMgr)
+	handler := NewAuthHandler(nil, sessionMgr, revocationStore)
 
 	if handler == nil {
 		t.Fatal("expected handler, got nil")
@@ -31,6 +32,9 @@ func TestNewAuthHandler(t *testing.T) {
 
 	if handler.sessionMgr != sessionMgr {
 		t.Fatal("session manager not assigned")
+	}
+	if handler.revocationStore != revocationStore {
+		t.Fatal("revocation store not assigned")
 	}
 }
 
@@ -44,7 +48,7 @@ func TestLogin_MethodNotAllowed(t *testing.T) {
 
 	sessionMgr := auth.NewSessionManager()
 
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	req := httptest.NewRequest(http.MethodGet, "/login", nil)
 	rec := httptest.NewRecorder()
@@ -79,7 +83,7 @@ func TestLogin_InvalidJSON(t *testing.T) {
 
 	sessionMgr := auth.NewSessionManager()
 
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	req := httptest.NewRequest(
 		http.MethodPost,
@@ -129,7 +133,7 @@ func TestLogin_UserNotFound(t *testing.T) {
 
 	sessionMgr := auth.NewSessionManager()
 
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	body := `{
 		"id":"STU001",
@@ -187,7 +191,7 @@ func TestLogin_InvalidPassword(t *testing.T) {
 	}
 
 	sessionMgr := auth.NewSessionManager()
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	body := `{
 		"id":"student@example.com",
@@ -259,7 +263,7 @@ func TestLogin_Success(t *testing.T) {
 	}
 
 	sessionMgr := auth.NewSessionManager()
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	body := `{
 		"id":"student@example.com",
@@ -307,11 +311,20 @@ func TestLogin_Success(t *testing.T) {
 	if !cookie.Secure {
 		t.Fatal("expected Secure cookie by default")
 	}
-
 	var response map[string]any
-
 	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
 		t.Fatal(err)
+	}
+	accessToken, err := auth.ValidateAccessToken(response["access_token"].(string))
+	if err != nil {
+		t.Fatalf("validate access token: %v", err)
+	}
+	refreshToken, err := auth.ValidateRefreshToken(response["refresh_token"].(string))
+	if err != nil {
+		t.Fatalf("validate refresh token: %v", err)
+	}
+	if accessToken.ID != cookie.Value || refreshToken.ID != cookie.Value {
+		t.Fatal("access and refresh tokens must be tied to the session cookie")
 	}
 
 	if response["message"] != "Authorization successful." {
@@ -340,26 +353,37 @@ func TestLogin_Success(t *testing.T) {
 }
 
 func TestLogout_WithSession(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret-for-logout")
 	repo := &mockUserRepository{}
 
 	sessionMgr := auth.NewSessionManager()
+	revocationStore := auth.NewMemorySessionRevocationStore()
 
 	token, err := sessionMgr.CreateSession("STU001", "student", 1)
 	if err != nil {
 		t.Fatalf("failed to create session: %v", err)
 	}
+	accessToken, err := auth.GenerateAccessTokenForSession("STU001", "student", 1, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refreshToken, err := auth.GenerateRefreshTokenForSession("STU001", "student", 1, token)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, revocationStore)
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 	req.AddCookie(&http.Cookie{
 		Name:  "session_token",
 		Value: token,
 	})
+	req = withTestInstitution(req)
 
 	rec := httptest.NewRecorder()
 
-	handler.Logout(rec, req)
+	middleware.NewAuthGatekeeper(sessionMgr, revocationStore).Authenticate(http.HandlerFunc(handler.Logout)).ServeHTTP(rec, req)
 
 	res := rec.Result()
 	defer res.Body.Close()
@@ -374,6 +398,27 @@ func TestLogout_WithSession(t *testing.T) {
 	// Session should have been revoked.
 	if _, err := sessionMgr.ValidateSession(token); err == nil {
 		t.Fatal("expected session to be revoked")
+	}
+	accessReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	accessReq = accessReq.WithContext(tenant.WithInstitutionID(accessReq.Context(), 1))
+	accessReq.Header.Set("Authorization", "Bearer "+accessToken)
+	accessRec := httptest.NewRecorder()
+	middleware.JWTAuth(revocationStore, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("revoked access token must not authenticate")
+	})).ServeHTTP(accessRec, accessReq)
+	if accessRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected revoked access token status %d, got %d", http.StatusUnauthorized, accessRec.Code)
+	}
+	refreshReq := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v1/auth/refresh",
+		strings.NewReader(`{"refresh_token":"`+refreshToken+`"}`),
+	)
+	refreshReq = refreshReq.WithContext(tenant.WithInstitutionID(refreshReq.Context(), 1))
+	refreshRec := httptest.NewRecorder()
+	NewRefreshHandler(revocationStore).RefreshToken(refreshRec, refreshReq)
+	if refreshRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected revoked refresh token status %d, got %d", http.StatusUnauthorized, refreshRec.Code)
 	}
 
 	cookies := res.Cookies()
@@ -392,7 +437,7 @@ func TestLogout_WithoutSession(t *testing.T) {
 
 	sessionMgr := auth.NewSessionManager()
 
-	handler := NewAuthHandler(repo, sessionMgr)
+	handler := NewAuthHandler(repo, sessionMgr, auth.NewMemorySessionRevocationStore())
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 
@@ -403,17 +448,8 @@ func TestLogout_WithoutSession(t *testing.T) {
 	res := rec.Result()
 	defer res.Body.Close()
 
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("expected %d, got %d",
-			http.StatusOK,
-			res.StatusCode,
-		)
-	}
-
-	cookies := res.Cookies()
-
-	if len(cookies) == 0 {
-		t.Fatal("expected expired cookie")
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected %d, got %d", http.StatusUnauthorized, res.StatusCode)
 	}
 }
 

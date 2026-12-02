@@ -87,7 +87,10 @@ func registerRoutes(
 	// Authentication
 	mux.HandleFunc("/api/v1/auth/register", authHandler.Register)
 	mux.HandleFunc("/api/v1/auth/login", authHandler.Login)
-	mux.HandleFunc("/api/v1/auth/logout", authHandler.Logout)
+	mux.Handle(
+		"/api/v1/auth/logout",
+		authMiddleware.Authenticate(http.HandlerFunc(authHandler.Logout)),
+	)
 	mux.HandleFunc("/api/v1/auth/refresh", refreshHandler.RefreshToken)
 
 	mux.HandleFunc("POST /admission/apply", admissionHandler.SubmitApplication)
@@ -253,12 +256,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/attendance/mark",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"HOD",
-				"dean",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(attendanceHandler.MarkAttendance),
 			),
 		),
@@ -316,12 +314,7 @@ func registerRoutes(
 	mux.Handle(
 		"/api/v1/attendance/update",
 		authMiddleware.Authenticate(
-			authMiddleware.RequireRole(
-				"lecturer",
-				"HOD",
-				"dean",
-				"admin",
-			)(
+			authMiddleware.RequireRole("admin")(
 				http.HandlerFunc(attendanceHandler.UpdateAttendance),
 			),
 		),

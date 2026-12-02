@@ -13,6 +13,7 @@ type Session struct {
 	UserID        string
 	Role          string
 	InstitutionID int64
+	SessionID     string
 	ExpiresAt     time.Time
 }
 
@@ -57,10 +58,11 @@ func (sm *SessionManager) CreateSession(userID string, role string, institutionI
 
 	// Assign the user mapping along with a rolling 15-minute expiration timestamp
 	sm.sessions[token] = Session{
-		UserID:    userID,
-		Role:      role,
+		UserID:        userID,
+		Role:          role,
 		InstitutionID: institutionID,
-		ExpiresAt: time.Now().Add(sm.duration),
+		SessionID:     token,
+		ExpiresAt:     time.Now().Add(sm.duration),
 	}
 
 	return token, nil

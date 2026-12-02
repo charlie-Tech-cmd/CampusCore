@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"campuscore/internal/auth"
@@ -19,13 +20,16 @@ type attendanceRepositorySpy struct {
 	requestedLecturerID string
 	studentQueryCalled  bool
 	recordByID          *models.Attendance
+	createdRecord       *models.Attendance
+	updatedRecord       *models.Attendance
 }
 
 func (r *attendanceRepositorySpy) FindByID(int64, int) (*models.Attendance, error) {
 	return r.recordByID, nil
 }
 
-func (r *attendanceRepositorySpy) Create(*models.Attendance) error {
+func (r *attendanceRepositorySpy) Create(record *models.Attendance) error {
+	r.createdRecord = record
 	return nil
 }
 
@@ -67,7 +71,8 @@ func (r *attendanceRepositorySpy) ListByLecturerPage(_ context.Context, _ int64,
 	return models.PageResult[models.Attendance]{Items: []models.Attendance{}, Limit: page.Limit, Offset: page.Offset}, nil
 }
 
-func (r *attendanceRepositorySpy) Update(*models.Attendance) error {
+func (r *attendanceRepositorySpy) Update(record *models.Attendance) error {
+	r.updatedRecord = record
 	return nil
 }
 
@@ -261,5 +266,77 @@ func TestCourseAttendanceRejectsLecturerWithoutAssignmentData(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+}
+
+func TestMarkAttendanceRejectsLecturerForgingIdentity(t *testing.T) {
+	repo := &attendanceRepositorySpy{}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/attendance/mark", strings.NewReader(
+		`{"student_id":"STU002","course_code":"CS101","lecturer_id":"LEC002","session":"2025","semester":"1","status":"present"}`,
+	))
+	ctx := context.WithValue(
+		req.Context(),
+		middleware.UserContextKey,
+		&auth.Session{UserID: "LEC001", Role: "lecturer", InstitutionID: 1},
+	)
+	req = req.WithContext(tenant.WithInstitutionID(ctx, 1))
+	rec := httptest.NewRecorder()
+
+	handler.MarkAttendance(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+	if repo.createdRecord != nil {
+		t.Fatal("repository must not create attendance for an unverified lecturer assignment")
+	}
+}
+
+func TestUpdateAttendanceRejectsLecturerForgingIdentity(t *testing.T) {
+	repo := &attendanceRepositorySpy{}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/attendance/update", strings.NewReader(
+		`{"id":42,"student_id":"STU002","course_code":"CS101","lecturer_id":"LEC002","session":"2025","semester":"1","status":"present"}`,
+	))
+	ctx := context.WithValue(
+		req.Context(),
+		middleware.UserContextKey,
+		&auth.Session{UserID: "LEC001", Role: "lecturer", InstitutionID: 1},
+	)
+	req = req.WithContext(tenant.WithInstitutionID(ctx, 1))
+	rec := httptest.NewRecorder()
+
+	handler.UpdateAttendance(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+	if repo.updatedRecord != nil {
+		t.Fatal("repository must not update attendance for an unverified lecturer assignment")
+	}
+}
+
+func TestAdminCanMarkAttendance(t *testing.T) {
+	repo := &attendanceRepositorySpy{}
+	handler := NewAttendanceHandler(services.NewAttendanceService(repo))
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/attendance/mark", strings.NewReader(
+		`{"student_id":"STU002","course_code":"CS101","lecturer_id":"LEC002","session":"2025","semester":"1","status":"present"}`,
+	))
+	ctx := context.WithValue(
+		req.Context(),
+		middleware.UserContextKey,
+		&auth.Session{UserID: "ADM001", Role: attendanceRoleAdmin, InstitutionID: 1},
+	)
+	req = req.WithContext(tenant.WithInstitutionID(ctx, 1))
+	rec := httptest.NewRecorder()
+
+	handler.MarkAttendance(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, rec.Code, rec.Body.String())
+	}
+	if repo.createdRecord == nil || repo.createdRecord.LecturerID != "LEC002" {
+		t.Fatal("expected admin-created attendance record to be persisted")
 	}
 }

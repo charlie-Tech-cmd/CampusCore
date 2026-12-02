@@ -48,7 +48,16 @@ func GenerateAccessToken(userID, role string, institutionID int64) (string, erro
 		institutionID,
 		AccessTokenType,
 		AccessTokenDuration,
+		"",
 	)
+}
+
+// GenerateAccessTokenForSession creates an access token tied to an active session.
+func GenerateAccessTokenForSession(userID, role string, institutionID int64, sessionID string) (string, error) {
+	if sessionID == "" {
+		return "", errors.New("session ID is required")
+	}
+	return generateToken(userID, role, institutionID, AccessTokenType, AccessTokenDuration, sessionID)
 }
 
 // GenerateRefreshToken creates a signed refresh token.
@@ -59,7 +68,16 @@ func GenerateRefreshToken(userID, role string, institutionID int64) (string, err
 		institutionID,
 		RefreshTokenType,
 		RefreshTokenDuration,
+		"",
 	)
+}
+
+// GenerateRefreshTokenForSession creates a refresh token tied to an active session.
+func GenerateRefreshTokenForSession(userID, role string, institutionID int64, sessionID string) (string, error) {
+	if sessionID == "" {
+		return "", errors.New("session ID is required")
+	}
+	return generateToken(userID, role, institutionID, RefreshTokenType, RefreshTokenDuration, sessionID)
 }
 
 // generateToken creates a signed JWT.
@@ -69,6 +87,7 @@ func generateToken(
 	institutionID int64,
 	tokenType string,
 	duration time.Duration,
+	sessionID string,
 ) (string, error) {
 	secret, err := jwtSecret()
 	if err != nil {
@@ -81,13 +100,14 @@ func generateToken(
 	now := time.Now()
 
 	claims := Claims{
-		UserID:    userID,
-		Role:      role,
+		UserID:        userID,
+		Role:          role,
 		InstitutionID: institutionID,
-		TokenType: tokenType,
+		TokenType:     tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    "CampusCore",
 			Subject:   userID,
+			ID:        sessionID,
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(duration)),

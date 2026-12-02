@@ -15,7 +15,7 @@ const (
 )
 
 // JWTAuth validates JWT Bearer tokens.
-func JWTAuth(next http.Handler) http.Handler {
+func JWTAuth(revocationStore auth.SessionRevocationStore, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
@@ -36,6 +36,24 @@ func JWTAuth(next http.Handler) http.Handler {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if claims.ID == "" {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if revocationStore == nil {
+			http.Error(w, "session validation unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		revoked, err := revocationStore.IsSessionRevoked(r.Context(), claims.ID)
+		if err != nil {
+			log.Printf("session revocation lookup failed: %v", err)
+			http.Error(w, "unable to validate session", http.StatusServiceUnavailable)
+			return
+		}
+		if revoked {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
 		if tenantID := CurrentInstitutionID(r); tenantID == 0 || tenantID != claims.InstitutionID {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
@@ -45,8 +63,8 @@ func JWTAuth(next http.Handler) http.Handler {
 			UserID:        claims.UserID,
 			Role:          claims.Role,
 			InstitutionID: claims.InstitutionID,
+			SessionID:     claims.ID,
 		}
-
 		ctx := context.WithValue(r.Context(), UserContextKey, session)
 		ctx = context.WithValue(ctx, UserIDContextKey, claims.UserID)
 		ctx = context.WithValue(ctx, UserRoleContextKey, claims.Role)

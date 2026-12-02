@@ -15,7 +15,7 @@ func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
 	t.Helper()
 	sessionManager := auth.NewSessionManager()
 	router := registerRoutes(
-		middleware.NewAuthGatekeeper(sessionManager),
+		middleware.NewAuthGatekeeper(sessionManager, auth.NewMemorySessionRevocationStore()),
 		nil,
 		nil,
 		nil,
@@ -50,6 +50,8 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 		{name: "lecturer cannot update results", path: "/api/v1/results/update", role: "lecturer"},
 		{name: "lecturer cannot delete results", path: "/api/v1/results/delete", role: "lecturer"},
 		{name: "lecturer cannot read unassigned course results", path: "/api/v1/results/course", role: "lecturer"},
+		{name: "lecturer cannot mark attendance without course assignments", method: http.MethodPost, path: "/api/v1/attendance/mark", role: "lecturer"},
+		{name: "lecturer cannot update attendance without course assignments", method: http.MethodPut, path: "/api/v1/attendance/update", role: "lecturer"},
 		{name: "lecturer cannot list all attendance", path: "/api/v1/attendance/list", role: "lecturer"},
 		{name: "lecturer cannot read course attendance", path: "/api/v1/attendance/course", role: "lecturer"},
 		{name: "student cannot read lecturer attendance", path: "/api/v1/attendance/lecturer", role: "student"},

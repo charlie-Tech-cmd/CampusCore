@@ -10,7 +10,7 @@ import (
 )
 
 func TestRegister_DisablesPublicStudentCreation(t *testing.T) {
-	handler := NewAuthHandler(nil, auth.NewSessionManager())
+	handler := NewAuthHandler(nil, auth.NewSessionManager(), auth.NewMemorySessionRevocationStore())
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(`{"role":"student"}`))
 	response := httptest.NewRecorder()
 

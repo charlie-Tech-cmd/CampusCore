@@ -30,7 +30,8 @@ func newServer(
 
 	// Authentication.
 	sessionManager := auth.NewSessionManager()
-	authMiddleware := middleware.NewAuthGatekeeper(sessionManager)
+	sessionRevocations := repository.NewPostgresSessionRevocationStore(db)
+	authMiddleware := middleware.NewAuthGatekeeper(sessionManager, sessionRevocations)
 
 	// Repositories.
 	userRepo := repository.NewPostgresUserRepository(db)
@@ -169,8 +170,8 @@ func newServer(
 	)
 
 	// Handlers.
-	authHandler := api.NewAuthHandler(userRepo, sessionManager, authCfg.CookieSecure)
-	refreshHandler := api.NewRefreshHandler()
+	authHandler := api.NewAuthHandler(userRepo, sessionManager, sessionRevocations, authCfg.CookieSecure)
+	refreshHandler := api.NewRefreshHandler(sessionRevocations)
 
 	studentHandler := api.NewStudentHandler(
 		academicService,
@@ -262,7 +263,7 @@ func newServer(
 
 	mux.Handle(
 		"/api/student/dashboard",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(
 				dashboardHandler.GetStudentDashboard,
 			),
@@ -271,7 +272,7 @@ func newServer(
 
 	mux.Handle(
 		"/api/student/register-course",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(
 				registrationHandler.RegisterCourse,
 			),
@@ -280,7 +281,7 @@ func newServer(
 
 	mux.Handle(
 		"/api/student/courses",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(
 				registrationHandler.GetStudentCourses,
 			),
@@ -289,7 +290,7 @@ func newServer(
 
 	mux.Handle(
 		"/api/student/drop-course",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(
 				registrationHandler.DropCourse,
 			),
@@ -298,14 +299,14 @@ func newServer(
 
 	mux.Handle(
 		"/api/student/results",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(resultHandler.StudentResults),
 		),
 	)
 
 	mux.Handle(
 		"/api/student/transcript",
-		middleware.JWTAuth(
+		middleware.JWTAuth(sessionRevocations,
 			http.HandlerFunc(transcriptHandler.Student),
 		),
 	)
