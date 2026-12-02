@@ -50,6 +50,8 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 		{name: "lecturer cannot list all attendance", path: "/api/v1/attendance/list", role: "lecturer"},
 		{name: "lecturer cannot read course attendance", path: "/api/v1/attendance/course", role: "lecturer"},
 		{name: "student cannot read lecturer attendance", path: "/api/v1/attendance/lecturer", role: "student"},
+		{name: "student cannot list admission applications", path: "/admission", role: "student"},
+		{name: "student cannot read an admission application", path: "/admission/application?application_no=APP-1", role: "student"},
 	}
 
 	for _, tt := range tests {
@@ -80,5 +82,28 @@ func TestStudentProfileRouteRequiresAuthentication(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+	}
+}
+
+func TestAdmissionReviewAndEnrollmentRequireAdmin(t *testing.T) {
+	router, sessions := securityTestRouter(t)
+	token, err := sessions.CreateSession("student-1", "student", 1)
+	if err != nil {
+		t.Fatalf("create test session: %v", err)
+	}
+
+	for _, path := range []string{"/admission/approve", "/admission/reject", "/admission/enroll"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
+			req = req.WithContext(tenant.WithInstitutionID(req.Context(), 1))
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+			}
+		})
 	}
 }

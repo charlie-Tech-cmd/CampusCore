@@ -93,6 +93,12 @@ Set `TENANT_BASE_DOMAIN` to the production base domain and `DEFAULT_INSTITUTION_
 
 Migration `000012_add_institution_tenancy` creates the institution table and backfills existing data into the default institution. Apply migrations before starting the updated server. The migration is the source of truth for database changes.
 
+### Admissions intake
+
+Admission applications are stored by institution. `POST /admission/apply` accepts public applications; listing, application details, review decisions, and enrollment linking require an authenticated administrator. Review decisions are transactional and recorded with the acting user's ID and decision note. Enrollment links an approved application to an existing student account only when the institution and normalized email match, rather than creating a second student record.
+
+The current admissions workflow does not yet include document storage, applicant offer acceptance, email-based account activation, or automatic student account creation. Those require a configured document-storage and email/identity recovery flow.
+
 ---
 
 ## Project Structure

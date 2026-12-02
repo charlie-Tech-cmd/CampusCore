@@ -81,11 +81,7 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig, t
 	attendanceService := services.NewAttendanceService(
 		attendanceRepo,
 	)
-	admissionService := services.NewAdmissionService(
-		admissionRepo,
-		notificationService,
-		billingService,
-	)
+	admissionService := services.NewAdmissionService(admissionRepo)
 	reportService := services.NewReportService(reportRepo)
 	userService := services.NewUserService(userRepo)
 
@@ -184,31 +180,6 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig, t
 		tenantCfg.BaseDomain,
 		tenantCfg.DefaultSlug,
 		environment,
-	)
-
-	mux.HandleFunc(
-		"POST /admission/apply",
-		admissionHandler.SubmitApplication,
-	)
-
-	mux.HandleFunc(
-		"GET /admission",
-		admissionHandler.ListApplications,
-	)
-
-	mux.HandleFunc(
-		"GET /admission/application",
-		admissionHandler.GetApplication,
-	)
-
-	mux.HandleFunc(
-		"POST /admission/approve",
-		admissionHandler.ApproveApplication,
-	)
-
-	mux.HandleFunc(
-		"POST /admission/reject",
-		admissionHandler.RejectApplication,
 	)
 
 	mux.Handle(

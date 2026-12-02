@@ -1,172 +1,188 @@
 package services
 
 import (
-	"errors"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"net/mail"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"campuscore/internal/models"
 )
 
-type BillingManager interface {
-	GenerateInvoice(
-		institutionID int64,
-		ownerID string,
-		ownerType string,
-		feeType string,
-		session string,
-		amount float64,
-		dueDate time.Time,
-	) error
-}
+const (
+	DefaultAdmissionPageSize = 50
+	MaxAdmissionPageSize     = 200
+)
 
 type AdmissionService struct {
-	repo         models.AdmissionRepository
-	notification *NotificationService
-	billing      BillingManager
+	repo models.AdmissionRepository
 }
 
-// NewAdmissionService creates a new admission service.
-func NewAdmissionService(
-	repo models.AdmissionRepository,
-	notification *NotificationService,
-	billing BillingManager,
-) *AdmissionService {
-
-	return &AdmissionService{
-		repo:         repo,
-		notification: notification,
-		billing:      billing,
-	}
+func NewAdmissionService(repo models.AdmissionRepository) *AdmissionService {
+	return &AdmissionService{repo: repo}
 }
 
-// SubmitApplication validates and submits an admission application.
 func (s *AdmissionService) SubmitApplication(
 	application *models.AdmissionApplication,
 ) error {
-
 	if application == nil {
-		return errors.New("application is required")
+		return fmt.Errorf("%w: application is required", models.ErrInvalidAdmission)
 	}
 	if application.InstitutionID <= 0 {
-		return errors.New("institution ID is required")
+		return fmt.Errorf("%w: institution ID is required", models.ErrInvalidAdmission)
 	}
 
-	application.ApplicationNo = strings.TrimSpace(application.ApplicationNo)
 	application.ApplicantName = strings.TrimSpace(application.ApplicantName)
-	application.Email = strings.TrimSpace(application.Email)
+	application.Email = strings.ToLower(strings.TrimSpace(application.Email))
 	application.Phone = strings.TrimSpace(application.Phone)
 	application.Programme = strings.TrimSpace(application.Programme)
 	application.Session = strings.TrimSpace(application.Session)
 
 	switch {
-	case application.ApplicationNo == "":
-		return errors.New("application number is required")
-
 	case application.ApplicantName == "":
-		return errors.New("applicant name is required")
-
+		return fmt.Errorf("%w: applicant name is required", models.ErrInvalidAdmission)
 	case application.Email == "":
-		return errors.New("email is required")
-
+		return fmt.Errorf("%w: email is required", models.ErrInvalidAdmission)
 	case application.Programme == "":
-		return errors.New("programme is required")
-
+		return fmt.Errorf("%w: programme is required", models.ErrInvalidAdmission)
 	case application.Session == "":
-		return errors.New("session is required")
+		return fmt.Errorf("%w: session is required", models.ErrInvalidAdmission)
+	case application.FacultyID <= 0:
+		return fmt.Errorf("%w: faculty is required", models.ErrInvalidAdmission)
+	case application.DepartmentID <= 0:
+		return fmt.Errorf("%w: department is required", models.ErrInvalidAdmission)
+	}
+	if utf8.RuneCountInString(application.ApplicantName) > 150 ||
+		utf8.RuneCountInString(application.Phone) > 30 ||
+		utf8.RuneCountInString(application.Programme) > 150 ||
+		utf8.RuneCountInString(application.Session) > 20 {
+		return fmt.Errorf("%w: one or more fields exceed the allowed length", models.ErrInvalidAdmission)
+	}
+	if len(application.Email) > 254 {
+		return fmt.Errorf("%w: email address is too long", models.ErrInvalidAdmission)
+	}
+	parsedEmail, err := mail.ParseAddress(application.Email)
+	if err != nil || parsedEmail.Address != application.Email {
+		return fmt.Errorf("%w: email address is invalid", models.ErrInvalidAdmission)
 	}
 
+	applicationNo, err := newApplicationNumber()
+	if err != nil {
+		return fmt.Errorf("generate application number: %w", err)
+	}
+	application.ApplicationNo = applicationNo
+	application.Status = models.AdmissionPending
 	return s.repo.SubmitApplication(application)
 }
 
-// GetApplication retrieves an application.
 func (s *AdmissionService) GetApplication(
 	institutionID int64,
 	applicationNo string,
 ) (*models.AdmissionApplication, error) {
-
-	applicationNo = strings.TrimSpace(applicationNo)
-
-	if applicationNo == "" {
-		return nil, errors.New("application number is required")
+	if institutionID <= 0 {
+		return nil, fmt.Errorf("%w: institution ID is required", models.ErrInvalidAdmission)
 	}
-
+	applicationNo = strings.TrimSpace(applicationNo)
+	if applicationNo == "" {
+		return nil, fmt.Errorf("%w: application number is required", models.ErrInvalidAdmission)
+	}
 	return s.repo.FindByApplicationNo(institutionID, applicationNo)
 }
 
-// ListApplications returns all applications.
-func (s *AdmissionService) ListApplications(institutionID int64) (
-	[]models.AdmissionApplication,
-	error,
-) {
-
-	return s.repo.ListApplications(institutionID)
+func (s *AdmissionService) ListApplications(
+	institutionID int64,
+	limit, offset int,
+) ([]models.AdmissionApplication, error) {
+	if institutionID <= 0 {
+		return nil, fmt.Errorf("%w: institution ID is required", models.ErrInvalidAdmission)
+	}
+	if limit == 0 {
+		limit = DefaultAdmissionPageSize
+	}
+	if limit < 1 || limit > MaxAdmissionPageSize {
+		return nil, fmt.Errorf("%w: limit must be between 1 and %d", models.ErrInvalidAdmission, MaxAdmissionPageSize)
+	}
+	if offset < 0 {
+		return nil, fmt.Errorf("%w: offset cannot be negative", models.ErrInvalidAdmission)
+	}
+	return s.repo.ListApplications(institutionID, limit, offset)
 }
 
-// ApproveApplication approves an application.
 func (s *AdmissionService) ApproveApplication(
 	institutionID int64,
-	applicationNo string,
+	applicationNo, actorID, note string,
 ) error {
-
-	applicationNo = strings.TrimSpace(applicationNo)
-
-	if applicationNo == "" {
-		return errors.New("application number is required")
-	}
-
-	err := s.repo.ApproveApplication(institutionID, applicationNo)
-	if err != nil {
-		return err
-	}
-
-	application, err := s.repo.FindByApplicationNo(institutionID, applicationNo)
-	if err != nil {
-		return err
-	}
-
-	if s.billing != nil {
-		err := s.billing.GenerateInvoice(
-			institutionID,
-			application.ApplicationNo,
-			"applicant",
-			"acceptance_fee",
-			application.Session,
-			application.AcceptanceFeeAmount,
-			time.Now().AddDate(0, 0, 14),
-		)
-		if err != nil {
-			return err
-		}
-	}
-
-	if s.notification != nil {
-
-		if s.notification != nil {
-			if err := s.notification.NotifyAdmissionApproved(
-				institutionID,
-				application.Email,
-			); err != nil {
-				return err
-			}
-		}
-	}
-
-	// Notification integration will come next.
-	return nil
+	return s.reviewApplication(institutionID, applicationNo, actorID, note, true)
 }
 
-// RejectApplication rejects an application.
 func (s *AdmissionService) RejectApplication(
 	institutionID int64,
-	applicationNo string,
+	applicationNo, actorID, note string,
 ) error {
+	return s.reviewApplication(institutionID, applicationNo, actorID, note, false)
+}
 
-	applicationNo = strings.TrimSpace(applicationNo)
-
-	if applicationNo == "" {
-		return errors.New("application number is required")
+func (s *AdmissionService) EnrollApplication(
+	institutionID int64,
+	applicationNo, actorID, studentID, note string,
+) error {
+	if institutionID <= 0 {
+		return fmt.Errorf("%w: institution ID is required", models.ErrInvalidAdmission)
 	}
+	if strings.TrimSpace(applicationNo) == "" {
+		return fmt.Errorf("%w: application number is required", models.ErrInvalidAdmission)
+	}
+	if strings.TrimSpace(actorID) == "" {
+		return fmt.Errorf("%w: reviewing user is required", models.ErrInvalidAdmission)
+	}
+	if strings.TrimSpace(studentID) == "" {
+		return fmt.Errorf("%w: student ID is required", models.ErrInvalidAdmission)
+	}
+	return s.repo.EnrollApplication(
+		institutionID,
+		strings.TrimSpace(applicationNo),
+		strings.TrimSpace(actorID),
+		strings.TrimSpace(studentID),
+		strings.TrimSpace(note),
+	)
+}
 
-	return s.repo.RejectApplication(institutionID, applicationNo)
+func (s *AdmissionService) reviewApplication(
+	institutionID int64,
+	applicationNo, actorID, note string,
+	approve bool,
+) error {
+	if institutionID <= 0 {
+		return fmt.Errorf("%w: institution ID is required", models.ErrInvalidAdmission)
+	}
+	if strings.TrimSpace(applicationNo) == "" {
+		return fmt.Errorf("%w: application number is required", models.ErrInvalidAdmission)
+	}
+	if strings.TrimSpace(actorID) == "" {
+		return fmt.Errorf("%w: reviewing user is required", models.ErrInvalidAdmission)
+	}
+	if approve {
+		return s.repo.ApproveApplication(
+			institutionID,
+			strings.TrimSpace(applicationNo),
+			strings.TrimSpace(actorID),
+			strings.TrimSpace(note),
+		)
+	}
+	return s.repo.RejectApplication(
+		institutionID,
+		strings.TrimSpace(applicationNo),
+		strings.TrimSpace(actorID),
+		strings.TrimSpace(note),
+	)
+}
+
+func newApplicationNumber() (string, error) {
+	randomBytes := make([]byte, 16)
+	if _, err := rand.Read(randomBytes); err != nil {
+		return "", err
+	}
+	return "APP-" + strings.ToUpper(hex.EncodeToString(randomBytes)), nil
 }

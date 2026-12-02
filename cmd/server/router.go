@@ -89,6 +89,38 @@ func registerRoutes(
 	mux.HandleFunc("/api/v1/auth/logout", authHandler.Logout)
 	mux.HandleFunc("/api/v1/auth/refresh", refreshHandler.RefreshToken)
 
+	mux.HandleFunc("POST /admission/apply", admissionHandler.SubmitApplication)
+	mux.Handle(
+		"GET /admission",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.ListApplications)),
+		),
+	)
+	mux.Handle(
+		"GET /admission/application",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.GetApplication)),
+		),
+	)
+	mux.Handle(
+		"POST /admission/approve",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.ApproveApplication)),
+		),
+	)
+	mux.Handle(
+		"POST /admission/reject",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.RejectApplication)),
+		),
+	)
+	mux.Handle(
+		"POST /admission/enroll",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.EnrollApplication)),
+		),
+	)
+
 	mux.Handle(
 		"/api/v1/auth/me",
 		authMiddleware.Authenticate(
