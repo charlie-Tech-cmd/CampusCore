@@ -21,15 +21,16 @@ func TestEnrollmentRegisterSuccess(t *testing.T) {
 
 	repo := NewPostgresEnrollmentRepository(db)
 	enrollment := &models.Enrollment{
-		StudentID:  "STU001",
-		CourseCode: "CSC401",
-		Session:    "2025/2026",
-		Semester:   "First",
-		Status:     "approved",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		CourseCode:    "CSC401",
+		Session:       "2025/2026",
+		Semester:      "First",
+		Status:        "approved",
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First", "approved").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First", "approved").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	if err := repo.Register(enrollment); err != nil {
@@ -50,15 +51,16 @@ func TestEnrollmentRegisterClosedSession(t *testing.T) {
 
 	repo := NewPostgresEnrollmentRepository(db)
 	enrollment := &models.Enrollment{
-		StudentID:  "STU001",
-		CourseCode: "CSC401",
-		Session:    "2025/2026",
-		Semester:   "First",
-		Status:     "approved",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		CourseCode:    "CSC401",
+		Session:       "2025/2026",
+		Semester:      "First",
+		Status:        "approved",
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First", "approved").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First", "approved").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
 	if err := repo.Register(enrollment); err == nil {
@@ -79,15 +81,16 @@ func TestEnrollmentRegisterDuplicate(t *testing.T) {
 
 	repo := NewPostgresEnrollmentRepository(db)
 	enrollment := &models.Enrollment{
-		StudentID:  "STU001",
-		CourseCode: "CSC401",
-		Session:    "2025/2026",
-		Semester:   "First",
-		Status:     "approved",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		CourseCode:    "CSC401",
+		Session:       "2025/2026",
+		Semester:      "First",
+		Status:        "approved",
 	}
 
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First", "approved").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First", "approved").
 		WillReturnError(&pq.Error{Code: "23505"})
 
 	if err := repo.Register(enrollment); !errors.Is(err, ErrDuplicateEnrollment) {
@@ -109,10 +112,10 @@ func TestEnrollmentUpdateStatusSuccess(t *testing.T) {
 	repo := NewPostgresEnrollmentRepository(db)
 
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First", "dropped").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First", "dropped").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err = repo.UpdateStatus("STU001", "CSC401", "2025/2026", "First", "dropped")
+	err = repo.UpdateStatus(1, "STU001", "CSC401", "2025/2026", "First", "dropped")
 	if err != nil {
 		t.Fatalf("UpdateStatus() error = %v", err)
 	}
@@ -132,10 +135,10 @@ func TestEnrollmentUpdateStatusNotFound(t *testing.T) {
 	repo := NewPostgresEnrollmentRepository(db)
 
 	mock.ExpectExec(regexp.QuoteMeta("UPDATE student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First", "dropped").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First", "dropped").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	err = repo.UpdateStatus("STU001", "CSC401", "2025/2026", "First", "dropped")
+	err = repo.UpdateStatus(1, "STU001", "CSC401", "2025/2026", "First", "dropped")
 	if err == nil || err.Error() != "enrollment not found" {
 		t.Fatalf("expected enrollment not found, got %v", err)
 	}
@@ -155,10 +158,10 @@ func TestEnrollmentDeleteSuccess(t *testing.T) {
 	repo := NewPostgresEnrollmentRepository(db)
 
 	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err = repo.Delete("STU001", "CSC401", "2025/2026", "First")
+	err = repo.Delete(1, "STU001", "CSC401", "2025/2026", "First")
 	if err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
@@ -178,10 +181,10 @@ func TestEnrollmentDeleteNotFound(t *testing.T) {
 	repo := NewPostgresEnrollmentRepository(db)
 
 	mock.ExpectExec(regexp.QuoteMeta("DELETE FROM student_courses")).
-		WithArgs("STU001", "CSC401", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	err = repo.Delete("STU001", "CSC401", "2025/2026", "First")
+	err = repo.Delete(1, "STU001", "CSC401", "2025/2026", "First")
 	if err == nil || err.Error() != "enrollment not found" {
 		t.Fatalf("expected enrollment not found, got %v", err)
 	}
@@ -203,6 +206,7 @@ func TestEnrollmentFindByStudent(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"student_id",
 		"course_code",
 		"credit_units",
@@ -212,6 +216,7 @@ func TestEnrollmentFindByStudent(t *testing.T) {
 		"status",
 		"registered_at",
 	}).AddRow(
+		1,
 		1,
 		"STU001",
 		"CSC401",
@@ -224,10 +229,10 @@ func TestEnrollmentFindByStudent(t *testing.T) {
 	)
 
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT sc.id")).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
-	enrollments, err := repo.FindByStudent("STU001")
+	enrollments, err := repo.FindByStudent(1, "STU001")
 	if err != nil {
 		t.Fatalf("FindByStudent() error = %v", err)
 	}

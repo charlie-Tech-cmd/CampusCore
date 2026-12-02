@@ -6,7 +6,12 @@ import (
 	"testing"
 
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
+
+func ticketTestContext() context.Context {
+	return tenant.WithInstitutionID(context.Background(), 1)
+}
 
 func TestSubmitHelpdeskTicket_Success(t *testing.T) {
 	repo := &mockFinancialRepository{
@@ -38,13 +43,14 @@ func TestSubmitHelpdeskTicket_Success(t *testing.T) {
 	service := NewTicketService(repo)
 
 	ticket := &models.SupportTicket{
-		StudentID: "STU001",
-		Category:  "fees",
-		Subject:   "Payment Issue",
-		Message:   "Payment not reflected",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		Category:      "fees",
+		Subject:       "Payment Issue",
+		Message:       "Payment not reflected",
 	}
 
-	err := service.SubmitHelpdeskTicket(context.Background(), ticket)
+	err := service.SubmitHelpdeskTicket(ticketTestContext(), ticket)
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
@@ -68,7 +74,7 @@ func TestSubmitHelpdeskTicket_NilTicket(t *testing.T) {
 	repo := &mockFinancialRepository{}
 	service := NewTicketService(repo)
 
-	err := service.SubmitHelpdeskTicket(context.Background(), nil)
+	err := service.SubmitHelpdeskTicket(ticketTestContext(), nil)
 
 	if err == nil {
 		t.Fatal("expected an error, got nil")
@@ -90,36 +96,40 @@ func TestSubmitHelpdeskTicket_ValidationErrors(t *testing.T) {
 		{
 			name: "missing student ID",
 			ticket: &models.SupportTicket{
-				Category: "fees",
-				Subject:  "Payment",
-				Message:  "Help",
+				InstitutionID: 1,
+				Category:      "fees",
+				Subject:       "Payment",
+				Message:       "Help",
 			},
 			wantErr: "student ID is required",
 		},
 		{
 			name: "missing category",
 			ticket: &models.SupportTicket{
-				StudentID: "STU001",
-				Subject:   "Payment",
-				Message:   "Help",
+				InstitutionID: 1,
+				StudentID:     "STU001",
+				Subject:       "Payment",
+				Message:       "Help",
 			},
 			wantErr: "category is required",
 		},
 		{
 			name: "missing subject",
 			ticket: &models.SupportTicket{
-				StudentID: "STU001",
-				Category:  "fees",
-				Message:   "Help",
+				InstitutionID: 1,
+				StudentID:     "STU001",
+				Category:      "fees",
+				Message:       "Help",
 			},
 			wantErr: "subject is required",
 		},
 		{
 			name: "missing message",
 			ticket: &models.SupportTicket{
-				StudentID: "STU001",
-				Category:  "fees",
-				Subject:   "Payment",
+				InstitutionID: 1,
+				StudentID:     "STU001",
+				Category:      "fees",
+				Subject:       "Payment",
 			},
 			wantErr: "message is required",
 		},
@@ -129,7 +139,7 @@ func TestSubmitHelpdeskTicket_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := service.SubmitHelpdeskTicket(context.Background(), tt.ticket)
+			err := service.SubmitHelpdeskTicket(ticketTestContext(), tt.ticket)
 
 			if err == nil {
 				t.Fatal("expected an error, got nil")
@@ -155,13 +165,14 @@ func TestSubmitHelpdeskTicket_DefaultStatus(t *testing.T) {
 	service := NewTicketService(repo)
 
 	ticket := &models.SupportTicket{
-		StudentID: "STU001",
-		Category:  "fees",
-		Subject:   "Payment Issue",
-		Message:   "Payment not reflected",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		Category:      "fees",
+		Subject:       "Payment Issue",
+		Message:       "Payment not reflected",
 	}
 
-	if err := service.SubmitHelpdeskTicket(context.Background(), ticket); err != nil {
+	if err := service.SubmitHelpdeskTicket(ticketTestContext(), ticket); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 }
@@ -192,13 +203,14 @@ func TestSubmitHelpdeskTicket_TrimsInput(t *testing.T) {
 	service := NewTicketService(repo)
 
 	ticket := &models.SupportTicket{
-		StudentID: "  STU001  ",
-		Category:  "  fees  ",
-		Subject:   "  Payment Issue  ",
-		Message:   "  Payment not reflected  ",
+		InstitutionID: 1,
+		StudentID:     "  STU001  ",
+		Category:      "  fees  ",
+		Subject:       "  Payment Issue  ",
+		Message:       "  Payment not reflected  ",
 	}
 
-	if err := service.SubmitHelpdeskTicket(context.Background(), ticket); err != nil {
+	if err := service.SubmitHelpdeskTicket(ticketTestContext(), ticket); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 }
@@ -213,13 +225,14 @@ func TestSubmitHelpdeskTicket_CreateTicketError(t *testing.T) {
 	service := NewTicketService(repo)
 
 	ticket := &models.SupportTicket{
-		StudentID: "STU001",
-		Category:  "fees",
-		Subject:   "Payment Issue",
-		Message:   "Payment not reflected",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		Category:      "fees",
+		Subject:       "Payment Issue",
+		Message:       "Payment not reflected",
 	}
 
-	err := service.SubmitHelpdeskTicket(context.Background(), ticket)
+	err := service.SubmitHelpdeskTicket(ticketTestContext(), ticket)
 
 	if err == nil {
 		t.Fatal("expected an error, got nil")

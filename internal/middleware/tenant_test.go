@@ -10,10 +10,10 @@ import (
 )
 
 type tenantLookupStub struct {
-	id       int64
-	err      error
-	slug     string
-	calls    int
+	id    int64
+	err   error
+	slug  string
+	calls int
 }
 
 func (s *tenantLookupStub) FindActiveIDBySlug(slug string) (int64, error) {
@@ -61,7 +61,7 @@ func TestTenantMiddlewareRejectsUnknownHost(t *testing.T) {
 		lookup,
 		"campuscore.test",
 		"campuscore-demo-university",
-		"development",
+		"production",
 	)
 	handler := middleware.Resolve(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("handler should not be called for an unrecognized host")

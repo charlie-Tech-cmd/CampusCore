@@ -61,29 +61,6 @@ func TestAuthenticate_ValidSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	func TestAuthenticate_RejectsSessionFromDifferentInstitution(t *testing.T) {
-		sm := auth.NewSessionManager()
-		gatekeeper := NewAuthGatekeeper(sm)
-		token, err := sm.CreateSession("STU001", "student", 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		handler := gatekeeper.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-			t.Fatal("handler should not be called for a different institution")
-		}))
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
-		req = req.WithContext(tenant.WithInstitutionID(req.Context(), 2))
-		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
-		rr := httptest.NewRecorder()
-
-		handler.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusForbidden {
-			t.Fatalf("expected %d, got %d", http.StatusForbidden, rr.Code)
-		}
-	}
-
 	called := false
 
 	handler := gatekeeper.Authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -114,6 +91,29 @@ func TestAuthenticate_ValidSession(t *testing.T) {
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200 got %d", rr.Code)
+	}
+}
+
+func TestAuthenticate_RejectsSessionFromDifferentInstitution(t *testing.T) {
+	sm := auth.NewSessionManager()
+	gatekeeper := NewAuthGatekeeper(sm)
+	token, err := sm.CreateSession("STU001", "student", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := gatekeeper.Authenticate(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler should not be called for a different institution")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
+	req = req.WithContext(tenant.WithInstitutionID(req.Context(), 2))
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected %d, got %d", http.StatusForbidden, rr.Code)
 	}
 }
 
@@ -272,29 +272,29 @@ func TestJWTAuth_RejectsInvalidToken(t *testing.T) {
 		t.Fatalf("expected %d, got %d", http.StatusUnauthorized, rr.Code)
 	}
 
-	func TestJWTAuth_RejectsTokenFromDifferentInstitution(t *testing.T) {
-		t.Setenv("JWT_SECRET", "test-secret-for-jwt-middleware")
-		token, err := auth.GenerateAccessToken("STU001", "student", 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		handler := JWTAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-			t.Fatal("handler should not be called for a different institution")
-		}))
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
-		req = req.WithContext(tenant.WithInstitutionID(req.Context(), 2))
-		req.Header.Set("Authorization", "Bearer "+token)
-		rr := httptest.NewRecorder()
-
-		handler.ServeHTTP(rr, req)
-
-		if rr.Code != http.StatusForbidden {
-			t.Fatalf("expected %d, got %d", http.StatusForbidden, rr.Code)
-		}
-	}
-
 	if rr.Body.String() != "Unauthorized\n" {
 		t.Fatalf("expected generic unauthorized response, got %q", rr.Body.String())
+	}
+}
+
+func TestJWTAuth_RejectsTokenFromDifferentInstitution(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret-for-jwt-middleware")
+	token, err := auth.GenerateAccessToken("STU001", "student", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler := JWTAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler should not be called for a different institution")
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/profile", nil)
+	req = req.WithContext(tenant.WithInstitutionID(req.Context(), 2))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected %d, got %d", http.StatusForbidden, rr.Code)
 	}
 }

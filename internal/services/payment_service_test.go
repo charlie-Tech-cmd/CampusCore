@@ -6,7 +6,12 @@ import (
 	"testing"
 
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 )
+
+func paymentTestContext() context.Context {
+	return tenant.WithInstitutionID(context.Background(), 1)
+}
 
 type paymentVerifierStub struct {
 	payment       *models.FeePayment
@@ -25,7 +30,7 @@ func (s *paymentVerifierStub) VerifyPayment(
 func TestProcessPayment_FailsClosedWithoutVerifier(t *testing.T) {
 	service := NewPaymentService(&mockFinancialRepository{}, nil, nil)
 
-	err := service.ProcessPayment(context.Background(), "PAY123")
+	err := service.ProcessPayment(paymentTestContext(), "PAY123")
 	if !errors.Is(err, ErrPaymentVerifierUnavailable) {
 		t.Fatalf("expected verifier unavailable error, got %v", err)
 	}
@@ -56,7 +61,7 @@ func TestProcessPayment_RecordsProviderVerifiedDetails(t *testing.T) {
 	}
 	service := NewPaymentService(repo, nil, verifier)
 
-	if err := service.ProcessPayment(context.Background(), " PAY123 "); err != nil {
+	if err := service.ProcessPayment(paymentTestContext(), " PAY123 "); err != nil {
 		t.Fatalf("ProcessPayment() error = %v", err)
 	}
 	if verifier.referenceSeen != "PAY123" {
@@ -89,7 +94,7 @@ func TestProcessPayment_RejectsUnsuccessfulProviderPayment(t *testing.T) {
 	}
 	service := NewPaymentService(repo, nil, verifier)
 
-	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+	if err := service.ProcessPayment(paymentTestContext(), "PAY123"); err == nil {
 		t.Fatal("expected unsuccessful provider payment to be rejected")
 	}
 }
@@ -108,7 +113,7 @@ func TestProcessPayment_RejectsProviderReferenceMismatch(t *testing.T) {
 	}
 	service := NewPaymentService(repo, nil, verifier)
 
-	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+	if err := service.ProcessPayment(paymentTestContext(), "PAY123"); err == nil {
 		t.Fatal("expected mismatched provider reference to be rejected")
 	}
 }
@@ -132,7 +137,7 @@ func TestProcessPayment_RejectsIncompleteProviderDetails(t *testing.T) {
 	}
 	service := NewPaymentService(repo, nil, verifier)
 
-	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+	if err := service.ProcessPayment(paymentTestContext(), "PAY123"); err == nil {
 		t.Fatal("expected incomplete provider details to be rejected")
 	}
 	if recordCalled {
@@ -149,7 +154,7 @@ func TestProcessPayment_RejectsDuplicateBeforeProviderCall(t *testing.T) {
 	verifier := &paymentVerifierStub{}
 	service := NewPaymentService(repo, nil, verifier)
 
-	if err := service.ProcessPayment(context.Background(), "PAY123"); err == nil {
+	if err := service.ProcessPayment(paymentTestContext(), "PAY123"); err == nil {
 		t.Fatal("expected duplicate reference to be rejected")
 	}
 	if verifier.referenceSeen != "" {
@@ -165,7 +170,7 @@ func TestProcessPayment_PropagatesProviderError(t *testing.T) {
 		&paymentVerifierStub{err: providerErr},
 	)
 
-	err := service.ProcessPayment(context.Background(), "PAY123")
+	err := service.ProcessPayment(paymentTestContext(), "PAY123")
 	if !errors.Is(err, providerErr) {
 		t.Fatalf("expected provider error %v, got %v", providerErr, err)
 	}

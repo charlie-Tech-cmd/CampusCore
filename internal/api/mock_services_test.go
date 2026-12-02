@@ -11,6 +11,7 @@ type mockAcademicService struct {
 }
 
 func (m *mockAcademicService) RegisterCourse(
+	_ int64,
 	studentID,
 	courseCode,
 	session,
@@ -22,7 +23,7 @@ func (m *mockAcademicService) RegisterCourse(
 	return nil
 }
 
-func (m *mockAcademicService) GetStudentProfile(studentID string) (*models.User, error) {
+func (m *mockAcademicService) GetStudentProfile(_ int64, studentID string) (*models.User, error) {
 	if m.getProfileFunc != nil {
 		return m.getProfileFunc(studentID)
 	}

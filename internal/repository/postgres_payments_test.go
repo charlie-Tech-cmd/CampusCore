@@ -9,9 +9,14 @@ import (
 	"time"
 
 	"campuscore/internal/models"
+	"campuscore/internal/tenant"
 
 	"github.com/DATA-DOG/go-sqlmock"
 )
+
+func financialTestContext() context.Context {
+	return tenant.WithInstitutionID(context.Background(), 1)
+}
 
 func TestNewPostgresFinancialRepository(t *testing.T) {
 	repo := NewPostgresFinancialRepository(nil)
@@ -37,26 +42,30 @@ func TestGetFeeStructure_Success(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         id,
+                        institution_id,
                         department_id,
                         level,
                         fee_type,
                         amount_required,
                         session
                 FROM fee_structures
-                WHERE department_id = $1
-                        AND level = $2
-                        AND fee_type = $3
-                        AND session = $4
+                WHERE institution_id = $1
+                        AND department_id = $2
+                        AND level = $3
+                        AND fee_type = $4
+                        AND session = $5
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"department_id",
 		"level",
 		"fee_type",
 		"amount_required",
 		"session",
 	}).AddRow(
+		1,
 		1,
 		2,
 		300,
@@ -66,11 +75,11 @@ func TestGetFeeStructure_Success(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs(2, 300, "school_fees", "2025/2026").
+		WithArgs(int64(1), 2, 300, "school_fees", "2025/2026").
 		WillReturnRows(rows)
 
 	fee, err := repo.GetFeeStructure(
-		context.Background(),
+		financialTestContext(),
 		2,
 		300,
 		"school_fees",
@@ -83,6 +92,7 @@ func TestGetFeeStructure_Success(t *testing.T) {
 
 	expected := &models.FeeStructure{
 		ID:             1,
+		InstitutionID:  1,
 		DepartmentID:   2,
 		Level:          300,
 		FeeType:        "school_fees",
@@ -111,24 +121,26 @@ func TestGetFeeStructure_NotFound(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         id,
+                        institution_id,
                         department_id,
                         level,
                         fee_type,
                         amount_required,
                         session
                 FROM fee_structures
-                WHERE department_id = $1
-                        AND level = $2
-                        AND fee_type = $3
-                        AND session = $4
+                WHERE institution_id = $1
+                        AND department_id = $2
+                        AND level = $3
+                        AND fee_type = $4
+                        AND session = $5
         `)
 
 	mock.ExpectQuery(query).
-		WithArgs(2, 300, "school_fees", "2025/2026").
+		WithArgs(int64(1), 2, 300, "school_fees", "2025/2026").
 		WillReturnError(sql.ErrNoRows)
 
 	fee, err := repo.GetFeeStructure(
-		context.Background(),
+		financialTestContext(),
 		2,
 		300,
 		"school_fees",
@@ -160,20 +172,23 @@ func TestGetFeeStructure_ScanError(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         id,
+                        institution_id,
                         department_id,
                         level,
                         fee_type,
                         amount_required,
                         session
                 FROM fee_structures
-                WHERE department_id = $1
-                        AND level = $2
-                        AND fee_type = $3
-                        AND session = $4
+                WHERE institution_id = $1
+                        AND department_id = $2
+                        AND level = $3
+                        AND fee_type = $4
+                        AND session = $5
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"department_id",
 		"level",
 		"fee_type",
@@ -181,6 +196,7 @@ func TestGetFeeStructure_ScanError(t *testing.T) {
 		"session",
 	}).AddRow(
 		"invalid", // ID should be an integer
+		1,
 		2,
 		300,
 		"school_fees",
@@ -189,11 +205,11 @@ func TestGetFeeStructure_ScanError(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs(2, 300, "school_fees", "2025/2026").
+		WithArgs(int64(1), 2, 300, "school_fees", "2025/2026").
 		WillReturnRows(rows)
 
 	fee, err := repo.GetFeeStructure(
-		context.Background(),
+		financialTestContext(),
 		2,
 		300,
 		"school_fees",
@@ -233,17 +249,19 @@ func TestRecordPayment_Success(t *testing.T) {
 
 	query := regexp.QuoteMeta(`
                 INSERT INTO fee_payments
-                        (student_id,
+                        (institution_id,
+                         student_id,
                          gateway_reference,
                          amount_paid,
                          fee_type,
                          session,
                          status)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
         `)
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			payment.StudentID,
 			payment.GatewayReference,
 			payment.AmountPaid,
@@ -253,7 +271,7 @@ func TestRecordPayment_Success(t *testing.T) {
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
-	err = repo.RecordPayment(context.Background(), payment)
+	err = repo.RecordPayment(financialTestContext(), payment)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -283,17 +301,19 @@ func TestRecordPayment_ExecError(t *testing.T) {
 
 	query := regexp.QuoteMeta(`
                 INSERT INTO fee_payments
-                        (student_id,
+                        (institution_id,
+                         student_id,
                          gateway_reference,
                          amount_paid,
                          fee_type,
                          session,
                          status)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
         `)
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			payment.StudentID,
 			payment.GatewayReference,
 			payment.AmountPaid,
@@ -303,7 +323,7 @@ func TestRecordPayment_ExecError(t *testing.T) {
 		).
 		WillReturnError(errors.New("insert failed"))
 
-	err = repo.RecordPayment(context.Background(), payment)
+	err = repo.RecordPayment(financialTestContext(), payment)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -330,18 +350,18 @@ func TestCheckPaymentExists_True(t *testing.T) {
                 SELECT EXISTS(
                         SELECT 1
                         FROM fee_payments
-                        WHERE gateway_reference = $1
+                        WHERE institution_id = $1 AND gateway_reference = $2
                 )
         `)
 
 	mock.ExpectQuery(query).
-		WithArgs("PAY123").
+		WithArgs(int64(1), "PAY123").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"exists"}).
 				AddRow(true),
 		)
 
-	exists, err := repo.CheckPaymentExists(context.Background(), "PAY123")
+	exists, err := repo.CheckPaymentExists(financialTestContext(), "PAY123")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -368,18 +388,18 @@ func TestCheckPaymentExists_False(t *testing.T) {
                 SELECT EXISTS(
                         SELECT 1
                         FROM fee_payments
-                        WHERE gateway_reference = $1
+                        WHERE institution_id = $1 AND gateway_reference = $2
                 )
         `)
 
 	mock.ExpectQuery(query).
-		WithArgs("PAY999").
+		WithArgs(int64(1), "PAY999").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"exists"}).
 				AddRow(false),
 		)
 
-	exists, err := repo.CheckPaymentExists(context.Background(), "PAY999")
+	exists, err := repo.CheckPaymentExists(financialTestContext(), "PAY999")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -406,15 +426,15 @@ func TestCheckPaymentExists_QueryError(t *testing.T) {
                 SELECT EXISTS(
                         SELECT 1
                         FROM fee_payments
-                        WHERE gateway_reference = $1
+                        WHERE institution_id = $1 AND gateway_reference = $2
                 )
         `)
 
 	mock.ExpectQuery(query).
-		WithArgs("PAY123").
+		WithArgs(int64(1), "PAY123").
 		WillReturnError(errors.New("database error"))
 
-	exists, err := repo.CheckPaymentExists(context.Background(), "PAY123")
+	exists, err := repo.CheckPaymentExists(financialTestContext(), "PAY123")
 
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -445,6 +465,7 @@ func TestGetStudentClearanceStatus_Success(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         sc.id,
+                        sc.institution_id,
                         sc.student_id,
                         sc.office_id,
                         co.office_name,
@@ -453,12 +474,13 @@ func TestGetStudentClearanceStatus_Success(t *testing.T) {
                         sc.updated_at
                 FROM student_clearances sc
                 JOIN clearance_offices co
-                        ON sc.office_id = co.id
-                WHERE sc.student_id = $1
+                        ON sc.office_id = co.id AND co.institution_id = sc.institution_id
+                WHERE sc.institution_id = $1 AND sc.student_id = $2
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"student_id",
 		"office_id",
 		"office_name",
@@ -466,6 +488,7 @@ func TestGetStudentClearanceStatus_Success(t *testing.T) {
 		"assigned_staff_id",
 		"updated_at",
 	}).AddRow(
+		1,
 		1,
 		"STU001",
 		2,
@@ -476,11 +499,11 @@ func TestGetStudentClearanceStatus_Success(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
 	clearances, err := repo.GetStudentClearanceStatus(
-		context.Background(),
+		financialTestContext(),
 		"STU001",
 	)
 
@@ -513,6 +536,7 @@ func TestGetStudentClearanceStatus_QueryError(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         sc.id,
+                        sc.institution_id,
                         sc.student_id,
                         sc.office_id,
                         co.office_name,
@@ -521,15 +545,15 @@ func TestGetStudentClearanceStatus_QueryError(t *testing.T) {
                         sc.updated_at
                 FROM student_clearances sc
                 JOIN clearance_offices co
-                        ON sc.office_id = co.id
-                WHERE sc.student_id = $1
+                        ON sc.office_id = co.id AND co.institution_id = sc.institution_id
+                WHERE sc.institution_id = $1 AND sc.student_id = $2
         `)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnError(errors.New("query failed"))
 
-	_, err = repo.GetStudentClearanceStatus(context.Background(), "STU001")
+	_, err = repo.GetStudentClearanceStatus(financialTestContext(), "STU001")
 
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -556,6 +580,7 @@ func TestGetStudentClearanceStatus_ScanError(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         sc.id,
+                        sc.institution_id,
                         sc.student_id,
                         sc.office_id,
                         co.office_name,
@@ -564,12 +589,13 @@ func TestGetStudentClearanceStatus_ScanError(t *testing.T) {
                         sc.updated_at
                 FROM student_clearances sc
                 JOIN clearance_offices co
-                        ON sc.office_id = co.id
-                WHERE sc.student_id = $1
+                        ON sc.office_id = co.id AND co.institution_id = sc.institution_id
+                WHERE sc.institution_id = $1 AND sc.student_id = $2
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"student_id",
 		"office_id",
 		"office_name",
@@ -578,6 +604,7 @@ func TestGetStudentClearanceStatus_ScanError(t *testing.T) {
 		"updated_at",
 	}).AddRow(
 		"invalid",
+		1,
 		"STU001",
 		2,
 		"Bursary",
@@ -587,10 +614,10 @@ func TestGetStudentClearanceStatus_ScanError(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
-	_, err = repo.GetStudentClearanceStatus(context.Background(), "STU001")
+	_, err = repo.GetStudentClearanceStatus(financialTestContext(), "STU001")
 
 	if err == nil {
 		t.Fatal("expected scan error")
@@ -613,6 +640,7 @@ func TestGetStudentClearanceStatus_EmptyResult(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         sc.id,
+                        sc.institution_id,
                         sc.student_id,
                         sc.office_id,
                         co.office_name,
@@ -621,12 +649,13 @@ func TestGetStudentClearanceStatus_EmptyResult(t *testing.T) {
                         sc.updated_at
                 FROM student_clearances sc
                 JOIN clearance_offices co
-                        ON sc.office_id = co.id
-                WHERE sc.student_id = $1
+                        ON sc.office_id = co.id AND co.institution_id = sc.institution_id
+                WHERE sc.institution_id = $1 AND sc.student_id = $2
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"student_id",
 		"office_id",
 		"office_name",
@@ -636,11 +665,11 @@ func TestGetStudentClearanceStatus_EmptyResult(t *testing.T) {
 	})
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
 	clearances, err := repo.GetStudentClearanceStatus(
-		context.Background(),
+		financialTestContext(),
 		"STU001",
 	)
 
@@ -669,6 +698,7 @@ func TestGetStudentClearanceStatus_RowsError(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 SELECT
                         sc.id,
+                        sc.institution_id,
                         sc.student_id,
                         sc.office_id,
                         co.office_name,
@@ -677,12 +707,13 @@ func TestGetStudentClearanceStatus_RowsError(t *testing.T) {
                         sc.updated_at
                 FROM student_clearances sc
                 JOIN clearance_offices co
-                        ON sc.office_id = co.id
-                WHERE sc.student_id = $1
+                        ON sc.office_id = co.id AND co.institution_id = sc.institution_id
+                WHERE sc.institution_id = $1 AND sc.student_id = $2
         `)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"student_id",
 		"office_id",
 		"office_name",
@@ -691,6 +722,7 @@ func TestGetStudentClearanceStatus_RowsError(t *testing.T) {
 		"updated_at",
 	}).
 		AddRow(
+			1,
 			1,
 			"STU001",
 			2,
@@ -702,11 +734,11 @@ func TestGetStudentClearanceStatus_RowsError(t *testing.T) {
 		RowError(0, errors.New("row iteration error"))
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
 	_, err = repo.GetStudentClearanceStatus(
-		context.Background(),
+		financialTestContext(),
 		"STU001",
 	)
 
@@ -735,24 +767,26 @@ func TestUpdateClearanceStatus_Success(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 UPDATE student_clearances
                 SET
-                        status = $1,
-                        assigned_staff_id = $2,
+                        status = $3,
+                        assigned_staff_id = $4,
                         updated_at = NOW()
-                WHERE student_id = $3
-                        AND office_id = $4
+                WHERE institution_id = $1
+                        AND student_id = $2
+                        AND office_id = $5
         `)
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
+			"STU001",
 			models.ClearanceStatus("approved"),
 			"STAFF001",
-			"STU001",
 			2,
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err = repo.UpdateClearanceStatus(
-		context.Background(),
+		financialTestContext(),
 		"STU001",
 		2,
 		models.ClearanceStatus("approved"),
@@ -780,24 +814,26 @@ func TestUpdateClearanceStatus_ExecError(t *testing.T) {
 	query := regexp.QuoteMeta(`
                 UPDATE student_clearances
                 SET
-                        status = $1,
-                        assigned_staff_id = $2,
+                        status = $3,
+                        assigned_staff_id = $4,
                         updated_at = NOW()
-                WHERE student_id = $3
-                        AND office_id = $4
+                WHERE institution_id = $1
+                        AND student_id = $2
+                        AND office_id = $5
         `)
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
+			"STU001",
 			models.ClearanceStatus("approved"),
 			"STAFF001",
-			"STU001",
 			2,
 		).
 		WillReturnError(errors.New("update failed"))
 
 	err = repo.UpdateClearanceStatus(
-		context.Background(),
+		financialTestContext(),
 		"STU001",
 		2,
 		models.ClearanceStatus("approved"),
@@ -828,24 +864,27 @@ func TestCreateTicket_Success(t *testing.T) {
 
 	query := regexp.QuoteMeta(`
                 INSERT INTO support_tickets
-                        (student_id,
+                        (institution_id,
+                         student_id,
                          category,
                          status,
                          subject,
                          message)
-                VALUES ($1, $2, $3, $4, $5)
+                VALUES ($1, $2, $3, $4, $5, $6)
         `)
 
 	ticket := &models.SupportTicket{
-		StudentID: "STU001",
-		Category:  "Academic",
-		Status:    "Open",
-		Subject:   "Course Registration",
-		Message:   "Unable to register courses.",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		Category:      "Academic",
+		Status:        "Open",
+		Subject:       "Course Registration",
+		Message:       "Unable to register courses.",
 	}
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			ticket.StudentID,
 			ticket.Category,
 			ticket.Status,
@@ -854,7 +893,7 @@ func TestCreateTicket_Success(t *testing.T) {
 		).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
-	err = repo.CreateTicket(context.Background(), ticket)
+	err = repo.CreateTicket(financialTestContext(), ticket)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -875,24 +914,27 @@ func TestCreateTicket_ExecError(t *testing.T) {
 
 	query := regexp.QuoteMeta(`
                 INSERT INTO support_tickets
-                        (student_id,
+                        (institution_id,
+                         student_id,
                          category,
                          status,
                          subject,
                          message)
-                VALUES ($1, $2, $3, $4, $5)
+                VALUES ($1, $2, $3, $4, $5, $6)
         `)
 
 	ticket := &models.SupportTicket{
-		StudentID: "STU001",
-		Category:  "Academic",
-		Status:    "Open",
-		Subject:   "Course Registration",
-		Message:   "Unable to register courses.",
+		InstitutionID: 1,
+		StudentID:     "STU001",
+		Category:      "Academic",
+		Status:        "Open",
+		Subject:       "Course Registration",
+		Message:       "Unable to register courses.",
 	}
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			ticket.StudentID,
 			ticket.Category,
 			ticket.Status,
@@ -901,7 +943,7 @@ func TestCreateTicket_ExecError(t *testing.T) {
 		).
 		WillReturnError(errors.New("insert failed"))
 
-	err = repo.CreateTicket(context.Background(), ticket)
+	err = repo.CreateTicket(financialTestContext(), ticket)
 
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -938,25 +980,27 @@ func TestCreate_Success(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                INSERT INTO users (id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);`)
+                INSERT INTO users (id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);`)
 
 	user := &models.User{
-		ID:           "STU001",
-		Surname:      "Doe",
-		FirstName:    "John",
-		MiddleName:   "A",
-		Email:        "john@example.com",
-		Phone:        "08012345678",
-		PasswordHash: "hashed-password",
-		Role:         "student",
-		DepartmentID: 2,
-		Level:        300,
+		ID:            "STU001",
+		InstitutionID: 1,
+		Surname:       "Doe",
+		FirstName:     "John",
+		MiddleName:    "A",
+		Email:         "john@example.com",
+		Phone:         "08012345678",
+		PasswordHash:  "hashed-password",
+		Role:          "student",
+		DepartmentID:  2,
+		Level:         300,
 	}
 
 	mock.ExpectExec(query).
 		WithArgs(
 			user.ID,
+			user.InstitutionID,
 			user.Surname,
 			user.FirstName,
 			user.MiddleName,
@@ -989,25 +1033,27 @@ func TestCreate_ExecError(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                INSERT INTO users (id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);`)
+                INSERT INTO users (id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);`)
 
 	user := &models.User{
-		ID:           "STU001",
-		Surname:      "Doe",
-		FirstName:    "John",
-		MiddleName:   "A",
-		Email:        "john@example.com",
-		Phone:        "08012345678",
-		PasswordHash: "hashed-password",
-		Role:         "student",
-		DepartmentID: 2,
-		Level:        300,
+		ID:            "STU001",
+		InstitutionID: 1,
+		Surname:       "Doe",
+		FirstName:     "John",
+		MiddleName:    "A",
+		Email:         "john@example.com",
+		Phone:         "08012345678",
+		PasswordHash:  "hashed-password",
+		Role:          "student",
+		DepartmentID:  2,
+		Level:         300,
 	}
 
 	mock.ExpectExec(query).
 		WithArgs(
 			user.ID,
+			user.InstitutionID,
 			user.Surname,
 			user.FirstName,
 			user.MiddleName,
@@ -1041,9 +1087,9 @@ func TestFindByID_Success(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE id = $1
+                WHERE institution_id = $1 AND id = $2
                 LIMIT 1;`)
 
 	now := time.Now()
@@ -1051,6 +1097,7 @@ func TestFindByID_Success(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1058,12 +1105,14 @@ func TestFindByID_Success(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1071,6 +1120,7 @@ func TestFindByID_Success(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		2,
 		300,
 		now,
@@ -1078,10 +1128,10 @@ func TestFindByID_Success(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
-	user, err := repo.FindByID("STU001")
+	user, err := repo.FindByID(1, "STU001")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1113,15 +1163,16 @@ func TestFindByID_NullFields(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE id = $1
+                WHERE institution_id = $1 AND id = $2
                 LIMIT 1;`)
 
 	created := time.Now()
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1129,12 +1180,14 @@ func TestFindByID_NullFields(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1142,6 +1195,7 @@ func TestFindByID_NullFields(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		nil,
 		300,
 		nil,
@@ -1149,10 +1203,10 @@ func TestFindByID_NullFields(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
-	user, err := repo.FindByID("STU001")
+	user, err := repo.FindByID(1, "STU001")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1180,16 +1234,16 @@ func TestFindByID_NotFound(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE id = $1
+                WHERE institution_id = $1 AND id = $2
                 LIMIT 1;`)
 
 	mock.ExpectQuery(query).
-		WithArgs("UNKNOWN").
+		WithArgs(int64(1), "UNKNOWN").
 		WillReturnError(sql.ErrNoRows)
 
-	_, err = repo.FindByID("UNKNOWN")
+	_, err = repo.FindByID(1, "UNKNOWN")
 
 	if err == nil {
 		t.Fatal("expected error")
@@ -1210,13 +1264,14 @@ func TestFindByID_ScanError(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE id = $1
+                WHERE institution_id = $1 AND id = $2
                 LIMIT 1;`)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1224,12 +1279,14 @@ func TestFindByID_ScanError(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1237,6 +1294,7 @@ func TestFindByID_ScanError(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		"invalid_department", // should fail scanning into sql.NullInt32
 		300,
 		time.Now(),
@@ -1244,10 +1302,10 @@ func TestFindByID_ScanError(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(rows)
 
-	_, err = repo.FindByID("STU001")
+	_, err = repo.FindByID(1, "STU001")
 
 	if err == nil {
 		t.Fatal("expected scan error")
@@ -1268,9 +1326,9 @@ func TestFindByEmail_Success(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE email = $1
+                WHERE institution_id = $1 AND email = $2
                 LIMIT 1;`)
 
 	now := time.Now()
@@ -1278,6 +1336,7 @@ func TestFindByEmail_Success(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1285,12 +1344,14 @@ func TestFindByEmail_Success(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1298,6 +1359,7 @@ func TestFindByEmail_Success(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		2,
 		300,
 		now,
@@ -1305,10 +1367,10 @@ func TestFindByEmail_Success(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("john@example.com").
+		WithArgs(int64(1), "john@example.com").
 		WillReturnRows(rows)
 
-	user, err := repo.FindByEmail("john@example.com")
+	user, err := repo.FindByEmail(1, "john@example.com")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1340,15 +1402,16 @@ func TestFindByEmail_NullFields(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE email = $1
+                WHERE institution_id = $1 AND email = $2
                 LIMIT 1;`)
 
 	created := time.Now()
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1356,12 +1419,14 @@ func TestFindByEmail_NullFields(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1369,6 +1434,7 @@ func TestFindByEmail_NullFields(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		nil,
 		300,
 		nil,
@@ -1376,10 +1442,10 @@ func TestFindByEmail_NullFields(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("john@example.com").
+		WithArgs(int64(1), "john@example.com").
 		WillReturnRows(rows)
 
-	user, err := repo.FindByEmail("john@example.com")
+	user, err := repo.FindByEmail(1, "john@example.com")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1407,16 +1473,16 @@ func TestFindByEmail_NotFound(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE email = $1
+                WHERE institution_id = $1 AND email = $2
                 LIMIT 1;`)
 
 	mock.ExpectQuery(query).
-		WithArgs("missing@example.com").
+		WithArgs(int64(1), "missing@example.com").
 		WillReturnError(sql.ErrNoRows)
 
-	_, err = repo.FindByEmail("missing@example.com")
+	_, err = repo.FindByEmail(1, "missing@example.com")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -1436,13 +1502,14 @@ func TestFindByEmail_ScanError(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-                SELECT id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+                SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
                 FROM users
-                WHERE email = $1
+                WHERE institution_id = $1 AND email = $2
                 LIMIT 1;`)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"surname",
 		"first_name",
 		"middle_name",
@@ -1450,12 +1517,14 @@ func TestFindByEmail_ScanError(t *testing.T) {
 		"phone",
 		"password_hash",
 		"role",
+		"is_active",
 		"department_id",
 		"level",
 		"last_login",
 		"created_at",
 	}).AddRow(
 		"STU001",
+		1,
 		"Doe",
 		"John",
 		"A",
@@ -1463,6 +1532,7 @@ func TestFindByEmail_ScanError(t *testing.T) {
 		"08012345678",
 		"hash",
 		"student",
+		true,
 		"invalid_department",
 		300,
 		time.Now(),
@@ -1470,10 +1540,10 @@ func TestFindByEmail_ScanError(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("john@example.com").
+		WithArgs(int64(1), "john@example.com").
 		WillReturnRows(rows)
 
-	_, err = repo.FindByEmail("john@example.com")
+	_, err = repo.FindByEmail(1, "john@example.com")
 	if err == nil {
 		t.Fatal("expected scan error")
 	}
@@ -1493,13 +1563,13 @@ func TestUpdateLastLogin_Success(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = $1;`)
+UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE institution_id = $1 AND id = $2;`)
 
 	mock.ExpectExec(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	err = repo.UpdateLastLogin("STU001")
+	err = repo.UpdateLastLogin(1, "STU001")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1519,13 +1589,13 @@ func TestUpdateLastLogin_ExecError(t *testing.T) {
 	repo := NewPostgresUserRepository(db)
 
 	query := regexp.QuoteMeta(`
-UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = $1;`)
+UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE institution_id = $1 AND id = $2;`)
 
 	mock.ExpectExec(query).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnError(errors.New("update failed"))
 
-	err = repo.UpdateLastLogin("STU001")
+	err = repo.UpdateLastLogin(1, "STU001")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -1559,6 +1629,7 @@ func TestGetApprovalStatus_Success(t *testing.T) {
 	query := regexp.QuoteMeta(`
 		SELECT
 			a.id,
+			a.institution_id,
 			a.course_code,
 			s.session_name,
 			s.semester::text,
@@ -1568,8 +1639,8 @@ func TestGetApprovalStatus_Success(t *testing.T) {
 			a.updated_at
 		FROM approvals a
 		JOIN academic_sessions s
-			ON s.id = a.session_id
-		WHERE a.course_code = $1
+			ON s.id = a.session_id AND s.institution_id = a.institution_id
+		WHERE a.institution_id = $1 AND a.course_code = $2
 		ORDER BY a.updated_at DESC
 		LIMIT 1;
 	`)
@@ -1578,6 +1649,7 @@ func TestGetApprovalStatus_Success(t *testing.T) {
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"course_code",
 		"session_name",
 		"semester",
@@ -1586,6 +1658,7 @@ func TestGetApprovalStatus_Success(t *testing.T) {
 		"remarks",
 		"updated_at",
 	}).AddRow(
+		1,
 		1,
 		"CSC401",
 		"2025/2026",
@@ -1597,10 +1670,10 @@ func TestGetApprovalStatus_Success(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(rows)
 
-	approval, err := repo.GetApprovalStatus("CSC401")
+	approval, err := repo.GetApprovalStatus(1, "CSC401")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1638,6 +1711,7 @@ func TestGetApprovalStatus_NoRows(t *testing.T) {
 	approvalQuery := regexp.QuoteMeta(`
 		SELECT
 			a.id,
+			a.institution_id,
 			a.course_code,
 			s.session_name,
 			s.semester::text,
@@ -1647,20 +1721,20 @@ func TestGetApprovalStatus_NoRows(t *testing.T) {
 			a.updated_at
 		FROM approvals a
 		JOIN academic_sessions s
-			ON s.id = a.session_id
-		WHERE a.course_code = $1
+			ON s.id = a.session_id AND s.institution_id = a.institution_id
+		WHERE a.institution_id = $1 AND a.course_code = $2
 		ORDER BY a.updated_at DESC
 		LIMIT 1;
 	`)
 
 	mock.ExpectQuery(approvalQuery).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnError(sql.ErrNoRows)
 
 	sessionQuery := regexp.QuoteMeta(`
 		SELECT session_name, semester::text
 		FROM academic_sessions
-		WHERE is_active = true
+		WHERE institution_id = $1 AND is_active = true
 		ORDER BY id DESC
 		LIMIT 1;
 	`)
@@ -1674,9 +1748,10 @@ func TestGetApprovalStatus_NoRows(t *testing.T) {
 	)
 
 	mock.ExpectQuery(sessionQuery).
+		WithArgs(int64(1)).
 		WillReturnRows(sessionRows)
 
-	approval, err := repo.GetApprovalStatus("CSC401")
+	approval, err := repo.GetApprovalStatus(1, "CSC401")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1714,6 +1789,7 @@ func TestGetApprovalStatus_ScanError(t *testing.T) {
 	query := regexp.QuoteMeta(`
 		SELECT
 			a.id,
+			a.institution_id,
 			a.course_code,
 			s.session_name,
 			s.semester::text,
@@ -1723,14 +1799,15 @@ func TestGetApprovalStatus_ScanError(t *testing.T) {
 			a.updated_at
 		FROM approvals a
 		JOIN academic_sessions s
-			ON s.id = a.session_id
-		WHERE a.course_code = $1
+			ON s.id = a.session_id AND s.institution_id = a.institution_id
+		WHERE a.institution_id = $1 AND a.course_code = $2
 		ORDER BY a.updated_at DESC
 		LIMIT 1;
 	`)
 
 	rows := sqlmock.NewRows([]string{
 		"id",
+		"institution_id",
 		"course_code",
 		"session_name",
 		"semester",
@@ -1740,6 +1817,7 @@ func TestGetApprovalStatus_ScanError(t *testing.T) {
 		"updated_at",
 	}).AddRow(
 		"invalid",
+		1,
 		"CSC401",
 		"2025/2026",
 		"First",
@@ -1750,10 +1828,10 @@ func TestGetApprovalStatus_ScanError(t *testing.T) {
 	)
 
 	mock.ExpectQuery(query).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(rows)
 
-	_, err = repo.GetApprovalStatus("CSC401")
+	_, err = repo.GetApprovalStatus(1, "CSC401")
 	if err == nil {
 		t.Fatal("expected scan error")
 	}
@@ -1776,14 +1854,14 @@ func TestUpdateApprovalState_Success(t *testing.T) {
 		WITH target_session AS (
 			SELECT session_id
 			FROM approvals
-			WHERE course_code = $1
+			WHERE institution_id = $1 AND course_code = $2
 			ORDER BY updated_at DESC
 			LIMIT 1
 		),
 		active_session AS (
 			SELECT id AS session_id
 			FROM academic_sessions
-			WHERE is_active = true
+			WHERE institution_id = $1 AND is_active = true
 			ORDER BY id DESC
 			LIMIT 1
 		),
@@ -1798,6 +1876,7 @@ func TestUpdateApprovalState_Success(t *testing.T) {
 			LIMIT 1
 		)
 		INSERT INTO approvals (
+			institution_id,
 			course_code,
 			session_id,
 			current_state,
@@ -1807,13 +1886,14 @@ func TestUpdateApprovalState_Success(t *testing.T) {
 		)
 		SELECT
 			$1,
-			session_id,
 			$2,
+			session_id,
 			$3,
 			$4,
+			$5,
 			CURRENT_TIMESTAMP
 		FROM resolved_session
-		ON CONFLICT (course_code, session_id)
+		ON CONFLICT (institution_id, course_code, session_id)
 		DO UPDATE SET
 			current_state = EXCLUDED.current_state,
 			action_by = EXCLUDED.action_by,
@@ -1823,6 +1903,7 @@ func TestUpdateApprovalState_Success(t *testing.T) {
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			"CSC401",
 			models.StatusHODApproved,
 			"STAFF001",
@@ -1831,6 +1912,7 @@ func TestUpdateApprovalState_Success(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	err = repo.UpdateApprovalState(
+		1,
 		"CSC401",
 		models.StatusHODApproved,
 		"STAFF001",
@@ -1858,14 +1940,14 @@ func TestUpdateApprovalState_ExecError(t *testing.T) {
 		WITH target_session AS (
 			SELECT session_id
 			FROM approvals
-			WHERE course_code = $1
+			WHERE institution_id = $1 AND course_code = $2
 			ORDER BY updated_at DESC
 			LIMIT 1
 		),
 		active_session AS (
 			SELECT id AS session_id
 			FROM academic_sessions
-			WHERE is_active = true
+			WHERE institution_id = $1 AND is_active = true
 			ORDER BY id DESC
 			LIMIT 1
 		),
@@ -1880,6 +1962,7 @@ func TestUpdateApprovalState_ExecError(t *testing.T) {
 			LIMIT 1
 		)
 		INSERT INTO approvals (
+			institution_id,
 			course_code,
 			session_id,
 			current_state,
@@ -1889,13 +1972,14 @@ func TestUpdateApprovalState_ExecError(t *testing.T) {
 		)
 		SELECT
 			$1,
-			session_id,
 			$2,
+			session_id,
 			$3,
 			$4,
+			$5,
 			CURRENT_TIMESTAMP
 		FROM resolved_session
-		ON CONFLICT (course_code, session_id)
+		ON CONFLICT (institution_id, course_code, session_id)
 		DO UPDATE SET
 			current_state = EXCLUDED.current_state,
 			action_by = EXCLUDED.action_by,
@@ -1905,6 +1989,7 @@ func TestUpdateApprovalState_ExecError(t *testing.T) {
 
 	mock.ExpectExec(query).
 		WithArgs(
+			int64(1),
 			"CSC401",
 			models.StatusHODApproved,
 			"STAFF001",
@@ -1913,6 +1998,7 @@ func TestUpdateApprovalState_ExecError(t *testing.T) {
 		WillReturnError(errors.New("exec failed"))
 
 	err = repo.UpdateApprovalState(
+		1,
 		"CSC401",
 		models.StatusHODApproved,
 		"STAFF001",

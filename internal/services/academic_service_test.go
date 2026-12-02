@@ -67,6 +67,7 @@ func TestRegisterCourse_BeginTransactionError(t *testing.T) {
 	service := NewAcademicService(db)
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -89,12 +90,13 @@ func TestRegisterCourse_CourseNotFound(t *testing.T) {
 
 	mock.ExpectBegin()
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnError(sql.ErrNoRows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -129,12 +131,13 @@ func TestRegisterCourse_CourseFull(t *testing.T) {
 	rows := sqlmock.NewRows([]string{
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 100, "First")
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(rows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -169,18 +172,19 @@ func TestRegisterCourse_InvalidStudent(t *testing.T) {
 	courseRows := sqlmock.NewRows([]string{
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnError(sql.ErrNoRows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -216,21 +220,22 @@ func TestRegisterCourse_LevelRestriction(t *testing.T) {
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	studentRows := sqlmock.NewRows([]string{"level"}).
 		AddRow(300)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -267,7 +272,7 @@ func TestRegisterCourse_CreditLimitExceeded(t *testing.T) {
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student exists
@@ -275,9 +280,9 @@ func TestRegisterCourse_CreditLimitExceeded(t *testing.T) {
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Student already has 22 units
@@ -287,12 +292,13 @@ func TestRegisterCourse_CreditLimitExceeded(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -329,7 +335,7 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student lookup
@@ -337,9 +343,9 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Current load
@@ -349,7 +355,7 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	// One prerequisite exists
@@ -359,7 +365,7 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(prereqRows)
 
 	// Student did NOT pass prerequisite
@@ -369,12 +375,13 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT EXISTS",
 	).
-		WithArgs("STU001", "CSC301").
+		WithArgs(int64(1), "STU001", "CSC301").
 		WillReturnRows(passedRows)
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -412,7 +419,7 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student lookup
@@ -420,9 +427,9 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Credit load
@@ -432,7 +439,7 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	// No prerequisites
@@ -441,15 +448,14 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(prereqRows)
 
 	// Insert fails
 	mock.ExpectExec(
 		"INSERT INTO student_courses",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"CSC401",
 			"2025/2026",
 			"First",
@@ -459,6 +465,7 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -496,7 +503,7 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student lookup
@@ -504,9 +511,9 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT\\s+level\\s+FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Current credit load
@@ -516,7 +523,7 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	// No prerequisites
@@ -525,15 +532,14 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(prereqRows)
 
 	// Registration insert succeeds
 	mock.ExpectExec(
 		"INSERT INTO student_courses",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"CSC401",
 			"2025/2026",
 			"First",
@@ -542,14 +548,15 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 
 	// Enrollment update fails
 	mock.ExpectExec(
-		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE code = \\$1",
+		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE institution_id = \\$1 AND code = \\$2",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnError(errors.New("update failed"))
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -588,16 +595,16 @@ func TestRegisterCourse_Success(t *testing.T) {
 	mock.ExpectQuery(
 		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`,
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 	// Student lookup
 	studentRows := sqlmock.NewRows([]string{"level"}).
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT level FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Current credit load
@@ -607,7 +614,7 @@ func TestRegisterCourse_Success(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	// No prerequisites
@@ -616,15 +623,14 @@ func TestRegisterCourse_Success(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(prereqRows)
 
 	// Insert succeeds
 	mock.ExpectExec(
 		"INSERT INTO student_courses",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"CSC401",
 			"2025/2026",
 			"First",
@@ -633,14 +639,15 @@ func TestRegisterCourse_Success(t *testing.T) {
 
 	// Update enrollment succeeds
 	mock.ExpectExec(
-		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE code = \\$1",
+		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE institution_id = \\$1 AND code = \\$2",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	mock.ExpectCommit()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -671,7 +678,7 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 	courseRows := sqlmock.NewRows([]string{
 		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student lookup
@@ -679,9 +686,9 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 		AddRow(400)
 
 	mock.ExpectQuery(
-		"SELECT level FROM users WHERE id = \\$1 AND role = 'student'",
+		"SELECT level FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(studentRows)
 
 	// Current load
@@ -691,7 +698,7 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(loadRows)
 
 	// No prerequisites
@@ -700,15 +707,14 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(prereqRows)
 
 	// Insert succeeds
 	mock.ExpectExec(
 		"INSERT INTO student_courses",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"CSC401",
 			"2025/2026",
 			"First",
@@ -717,9 +723,9 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 
 	// Update succeeds
 	mock.ExpectExec(
-		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE code = \\$1",
+		"UPDATE courses SET current_enrolled = current_enrolled \\+ 1 WHERE institution_id = \\$1 AND code = \\$2",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 
 	// Commit fails
@@ -727,6 +733,7 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 		WillReturnError(errors.New("commit failed"))
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -757,12 +764,13 @@ func TestRegisterCourse_CourseQueryError(t *testing.T) {
 
 	mock.ExpectBegin()
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnError(errors.New("database unavailable"))
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -794,7 +802,7 @@ func TestRegisterCourse_LoadQueryError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup succeeds
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 10, "First"),
@@ -802,19 +810,20 @@ func TestRegisterCourse_LoadQueryError(t *testing.T) {
 
 	// Student lookup succeeds
 	mock.ExpectQuery("SELECT level FROM users").
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"level"}).AddRow(400),
 		)
 
 	// Load query fails
 	mock.ExpectQuery("SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)").
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnError(errors.New("load query failed"))
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -846,32 +855,33 @@ func TestRegisterCourse_PrerequisiteQueryError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup succeeds
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 10, "First"))
 
 	// Student lookup succeeds
 	mock.ExpectQuery("SELECT level FROM users").
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"level",
 		}).AddRow(400))
 
 	// Current load succeeds
 	mock.ExpectQuery("SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)").
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"sum",
 		}).AddRow(12))
 
 	// Prerequisite query fails
 	mock.ExpectQuery("SELECT prerequisite_code FROM course_prerequisites").
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnError(errors.New("prerequisite query failed"))
 
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -904,7 +914,7 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 
 	// Course lookup
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CS101").
+		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 100, 100, 20, "First"),
@@ -912,7 +922,7 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 
 	// Student lookup
 	mock.ExpectQuery(`SELECT level FROM users`).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"level"}).
 				AddRow(100),
@@ -920,7 +930,7 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 
 	// Current load
 	mock.ExpectQuery(`SELECT COALESCE\(SUM\(c.credit_units\), 0\)`).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"total"}).
 				AddRow(12),
@@ -928,7 +938,7 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 
 	// Prerequisite query returns an invalid type for Scan(&string)
 	mock.ExpectQuery(`SELECT prerequisite_code FROM course_prerequisites`).
-		WithArgs("CS101").
+		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"prerequisite_code"}).
 				AddRow(123),
@@ -937,6 +947,7 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CS101",
 		"2025/2026",
@@ -965,7 +976,7 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 
 	// Course lookup
 	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
-		WithArgs("CS101").
+		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 100, 100, 20, "First"),
@@ -973,7 +984,7 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 
 	// Student lookup
 	mock.ExpectQuery(`SELECT level FROM users`).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"level"}).
 				AddRow(100),
@@ -981,7 +992,7 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 
 	// Current load
 	mock.ExpectQuery(`SELECT COALESCE\(SUM\(c.credit_units\), 0\)`).
-		WithArgs("STU001", "2025/2026", "First").
+		WithArgs(int64(1), "STU001", "2025/2026", "First").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"total"}).
 				AddRow(12),
@@ -989,7 +1000,7 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 
 	// One prerequisite
 	mock.ExpectQuery(`SELECT prerequisite_code FROM course_prerequisites`).
-		WithArgs("CS101").
+		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{"prerequisite_code"}).
 				AddRow("CSC100"),
@@ -997,11 +1008,12 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 
 	// Force prerequisite lookup error
 	mock.ExpectQuery(`SELECT EXISTS`).
-		WithArgs("STU001", "CSC100").
+		WithArgs(int64(1), "STU001", "CSC100").
 		WillReturnError(errors.New("database error"))
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CS101",
 		"2025/2026",
@@ -1029,7 +1041,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectBegin()
 
 	// 1. Course lookup.
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs("CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First"),
@@ -1039,7 +1051,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT level FROM users",
 	).
-		WithArgs("STU001").
+		WithArgs(int64(1), "STU001").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"level",
@@ -1050,8 +1062,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT COALESCE\\(SUM\\(c.credit_units\\), 0\\)",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"2025/2026",
 			"First",
 		).
@@ -1065,7 +1076,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectQuery(
 		"SELECT prerequisite_code FROM course_prerequisites",
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"prerequisite_code",
@@ -1077,8 +1088,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectExec(
 		"INSERT INTO student_courses",
 	).
-		WithArgs(
-			"STU001",
+		WithArgs(int64(1), "STU001",
 			"CSC401",
 			"2025/2026",
 			"First",
@@ -1090,6 +1100,7 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
@@ -1132,7 +1143,7 @@ func TestRegisterCourse_NullCourseSemester(t *testing.T) {
 	mock.ExpectQuery(
 		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`,
 	).
-		WithArgs("CSC401").
+		WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
 				"credit_units",
@@ -1146,6 +1157,7 @@ func TestRegisterCourse_NullCourseSemester(t *testing.T) {
 	mock.ExpectRollback()
 
 	err = service.RegisterCourse(
+		1,
 		"STU001",
 		"CSC401",
 		"2025/2026",
