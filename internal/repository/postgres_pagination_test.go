@@ -118,3 +118,68 @@ func TestNotificationPageUsesBoundedTenantQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStudentDashboardResultsAreRecentAndRetainFullHistoryCGPA(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Now()
+	mock.ExpectQuery(`FROM results\s+WHERE institution_id = \$1 AND student_id = \$2\s+ORDER BY session DESC, semester, id DESC\s+LIMIT \$3`).
+		WithArgs(int64(11), "STU011", 5).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "institution_id", "student_id", "course_code", "session", "semester",
+			"score", "grade", "grade_point", "credit_units", "approved", "approved_by",
+			"created_at", "updated_at", "cgpa",
+		}).AddRow(3, 11, "STU011", "CS101", "2025/2026", "First",
+			86.0, "A", 5.0, 3, true, "ADM1", now, now, 3.72))
+
+	summary, err := NewPostgresResultRepository(db).GetStudentDashboardResults(
+		context.Background(),
+		11,
+		"STU011",
+		5,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Recent) != 1 || summary.Recent[0].ID != 3 || summary.CGPA != 3.72 {
+		t.Fatalf("unexpected student dashboard result summary: %+v", summary)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStudentDashboardNotificationsAreBoundedAndCountAllUnread(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Now()
+	mock.ExpectQuery(`COUNT\(\*\) FILTER \(WHERE NOT is_read\) OVER \(\) AS unread_count\s+FROM notifications\s+WHERE institution_id = \$1 AND user_id = \$2\s+ORDER BY created_at DESC, id DESC\s+LIMIT \$3`).
+		WithArgs(int64(13), "STU013", 5).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "institution_id", "user_id", "title", "message", "type", "is_read", "created_at", "unread_count",
+		}).AddRow(3, 13, "STU013", "New result", "Result is ready", "result", false, now, 4))
+
+	summary, err := NewPostgresNotificationRepository(db).GetStudentDashboardNotifications(
+		context.Background(),
+		13,
+		"STU013",
+		5,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Recent) != 1 || summary.Recent[0].ID != 3 || summary.UnreadCount != 4 {
+		t.Fatalf("unexpected student dashboard notification summary: %+v", summary)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

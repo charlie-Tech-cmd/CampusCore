@@ -211,6 +211,80 @@ func (r *PostgresResultRepository) FindByCoursePage(
 	return r.findPage(ctx, institutionID, "course_code", courseCode, page)
 }
 
+func (r *PostgresResultRepository) GetStudentDashboardResults(
+	ctx context.Context,
+	institutionID int64,
+	studentID string,
+	limit int,
+) (models.StudentDashboardResults, error) {
+	if err := (models.PageRequest{Limit: limit}).Validate(); err != nil {
+		return models.StudentDashboardResults{}, err
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			id,
+			institution_id,
+			student_id,
+			course_code,
+			session,
+			semester,
+			score,
+			grade,
+			grade_point,
+			credit_units,
+			approved,
+			approved_by,
+			created_at,
+			updated_at,
+			COALESCE(
+				SUM(credit_units * grade_point) OVER ()
+				/ NULLIF(SUM(credit_units) OVER (), 0),
+				0
+			) AS cgpa
+		FROM results
+		WHERE institution_id = $1 AND student_id = $2
+		ORDER BY session DESC, semester, id DESC
+		LIMIT $3`,
+		institutionID,
+		studentID,
+		limit,
+	)
+	if err != nil {
+		return models.StudentDashboardResults{}, fmt.Errorf("get student dashboard results: %w", err)
+	}
+	defer rows.Close()
+
+	summary := models.StudentDashboardResults{Recent: make([]models.Result, 0, limit)}
+	for rows.Next() {
+		var result models.Result
+		if err := rows.Scan(
+			&result.ID,
+			&result.InstitutionID,
+			&result.StudentID,
+			&result.CourseCode,
+			&result.Session,
+			&result.Semester,
+			&result.Score,
+			&result.Grade,
+			&result.GradePoint,
+			&result.CreditUnits,
+			&result.Approved,
+			&result.ApprovedBy,
+			&result.CreatedAt,
+			&result.UpdatedAt,
+			&summary.CGPA,
+		); err != nil {
+			return models.StudentDashboardResults{}, fmt.Errorf("scan student dashboard results: %w", err)
+		}
+		summary.Recent = append(summary.Recent, result)
+	}
+	if err := rows.Err(); err != nil {
+		return models.StudentDashboardResults{}, fmt.Errorf("iterate student dashboard results: %w", err)
+	}
+	return summary, nil
+}
+
 func (r *PostgresResultRepository) findPage(
 	ctx context.Context,
 	institutionID int64,

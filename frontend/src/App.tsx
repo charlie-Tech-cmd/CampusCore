@@ -89,6 +89,7 @@ interface StudentDashboard {
   outstanding_invoices: Invoice[];
   notifications: Notification[];
   recent_results: Result[];
+  unread_notifications: number;
   cgpa: number;
 }
 
@@ -932,7 +933,7 @@ function StudentOverview({ data, onNavigate }: { data: StudentDashboard; onNavig
   const courses = data.registered_courses ?? [];
   const invoices = data.outstanding_invoices ?? [];
   const results = data.recent_results ?? [];
-  const unread = (data.notifications ?? []).filter((item) => !item.is_read).length;
+  const unread = Number(data.unread_notifications ?? (data.notifications ?? []).filter((item) => !item.is_read).length);
   const balance = invoices.reduce((sum, invoice) => sum + invoice.amount, 0);
 
   return (

@@ -1,6 +1,12 @@
 package services
 
-import "campuscore/internal/models"
+import (
+	"context"
+
+	"campuscore/internal/models"
+)
+
+const dashboardRecentItemsLimit = 5
 
 type DashboardService struct {
 	users         models.UserRepository
@@ -28,6 +34,7 @@ func NewDashboardService(
 }
 
 func (s *DashboardService) GetStudentDashboard(
+	ctx context.Context,
 	institutionID int64,
 	studentID string,
 ) (*models.StudentDashboard, error) {
@@ -51,35 +58,33 @@ func (s *DashboardService) GetStudentDashboard(
 		return nil, err
 	}
 
-	notifications, err := s.notifications.FindByUser(institutionID, studentID)
+	notifications, err := s.notifications.GetStudentDashboardNotifications(
+		ctx,
+		institutionID,
+		studentID,
+		dashboardRecentItemsLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 
-	results, err := s.results.FindByStudent(institutionID, studentID)
+	results, err := s.results.GetStudentDashboardResults(
+		ctx,
+		institutionID,
+		studentID,
+		dashboardRecentItemsLimit,
+	)
 	if err != nil {
 		return nil, err
-	}
-
-	var totalPoints float64
-	var totalUnits int
-
-	for _, r := range results {
-		totalPoints += float64(r.CreditUnits) * r.GradePoint
-		totalUnits += r.CreditUnits
-	}
-
-	var cgpa float64
-	if totalUnits > 0 {
-		cgpa = totalPoints / float64(totalUnits)
 	}
 
 	return &models.StudentDashboard{
 		Profile:             profile,
 		RegisteredCourses:   courses,
 		OutstandingInvoices: invoices,
-		Notifications:       notifications,
-		RecentResults:       results,
-		CGPA:                cgpa,
+		Notifications:       notifications.Recent,
+		UnreadNotifications: notifications.UnreadCount,
+		RecentResults:       results.Recent,
+		CGPA:                results.CGPA,
 	}, nil
 }

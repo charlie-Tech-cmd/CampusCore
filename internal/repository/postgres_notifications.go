@@ -620,6 +620,64 @@ func (r *PostgresNotificationRepository) FindByUserPage(
 	}, nil
 }
 
+func (r *PostgresNotificationRepository) GetStudentDashboardNotifications(
+	ctx context.Context,
+	institutionID int64,
+	userID string,
+	limit int,
+) (models.StudentDashboardNotifications, error) {
+	if err := (models.PageRequest{Limit: limit}).Validate(); err != nil {
+		return models.StudentDashboardNotifications{}, err
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			id,
+			institution_id,
+			user_id,
+			title,
+			message,
+			type,
+			is_read,
+			created_at,
+			COUNT(*) FILTER (WHERE NOT is_read) OVER () AS unread_count
+		FROM notifications
+		WHERE institution_id = $1 AND user_id = $2
+		ORDER BY created_at DESC, id DESC
+		LIMIT $3`,
+		institutionID,
+		userID,
+		limit,
+	)
+	if err != nil {
+		return models.StudentDashboardNotifications{}, fmt.Errorf("get student dashboard notifications: %w", err)
+	}
+	defer rows.Close()
+
+	summary := models.StudentDashboardNotifications{Recent: make([]models.Notification, 0, limit)}
+	for rows.Next() {
+		var item models.Notification
+		if err := rows.Scan(
+			&item.ID,
+			&item.InstitutionID,
+			&item.UserID,
+			&item.Title,
+			&item.Message,
+			&item.Type,
+			&item.IsRead,
+			&item.CreatedAt,
+			&summary.UnreadCount,
+		); err != nil {
+			return models.StudentDashboardNotifications{}, fmt.Errorf("scan student dashboard notifications: %w", err)
+		}
+		summary.Recent = append(summary.Recent, item)
+	}
+	if err := rows.Err(); err != nil {
+		return models.StudentDashboardNotifications{}, fmt.Errorf("iterate student dashboard notifications: %w", err)
+	}
+	return summary, nil
+}
+
 // MarkAsRead marks a notification as read.
 func (r *PostgresNotificationRepository) MarkAsRead(institutionID int64, userID string, id int) error {
 

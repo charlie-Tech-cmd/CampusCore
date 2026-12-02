@@ -130,11 +130,13 @@ navigation metadata. Database queries fetch at most one extra row to determine
 whether another page exists. Database startup validation uses
 `DB_CONNECT_TIMEOUT` (10 seconds by default).
 
-Some internal and dashboard repository operations still load complete
-per-student histories. No production-equivalent database or representative
-workload was available to establish latency percentiles, throughput, query
-plans, or index benefit. Do not treat source-level query-count reductions as
-measured response-time improvements.
+The student dashboard returns only five recent results and notifications while
+calculating CGPA and unread counts over the complete histories in PostgreSQL.
+Transcript generation still reads the complete result history because the
+transcript includes all terms. No production-equivalent database or
+representative workload was available to establish latency percentiles,
+throughput, query plans, or index benefit. Do not treat source-level query-count
+reductions as measured response-time improvements.
 
 ---
 

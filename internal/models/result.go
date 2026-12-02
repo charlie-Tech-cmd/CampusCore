@@ -30,6 +30,7 @@ type ResultRepository interface {
 	FindByCourse(institutionID int64, courseCode string) ([]Result, error)
 	FindByStudentPage(ctx context.Context, institutionID int64, studentID string, page PageRequest) (PageResult[Result], error)
 	FindByCoursePage(ctx context.Context, institutionID int64, courseCode string, page PageRequest) (PageResult[Result], error)
+	GetStudentDashboardResults(ctx context.Context, institutionID int64, studentID string, limit int) (StudentDashboardResults, error)
 	Update(result *Result) error
 	Delete(institutionID int64, id int) error
 }
