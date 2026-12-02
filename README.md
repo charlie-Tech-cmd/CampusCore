@@ -13,7 +13,7 @@ CampusCore is a modular School Management System (SMS) backend built with Go for
 - JWT authentication
 - Refresh token support
 - Role-Based Access Control (RBAC)
-- User registration and profile management
+- Profile management; student provisioning through admissions
 
 ### Academic Management
 
@@ -95,9 +95,15 @@ Migration `000012_add_institution_tenancy` creates the institution table and bac
 
 ### Admissions intake
 
-Admission applications are stored by institution. `POST /admission/apply` accepts public applications; listing, application details, review decisions, and enrollment linking require an authenticated administrator. Review decisions are transactional and recorded with the acting user's ID and decision note. Enrollment links an approved application to an existing student account only when the institution and normalized email match, rather than creating a second student record.
+Admission applications, review history, document records, and workflow tokens are institution-scoped. Apply migrations through `000014_admission_documents_offers` before enabling this workflow.
 
-The current admissions workflow does not yet include document storage, applicant offer acceptance, email-based account activation, or automatic student account creation. Those require a configured document-storage and email/identity recovery flow.
+Public `POST /api/v1/auth/register` is disabled and returns HTTP 410. Student accounts are provisioned only when an applicant accepts an offer, preventing self-registration from bypassing admission and account activation.
+
+`POST /admission/apply` accepts public applications and returns a one-time `applicant_access_token`. Applicants upload documents to `POST /admission/documents` as multipart form data (`application_no`, `document_type`, and `file`) with that token as a bearer token. Uploads are stored in PostgreSQL, limited to 5 MB, and accept PDF, JPEG, or PNG content. Administrators can list and download documents and record verification decisions. An offer cannot be issued while a document type's latest upload is pending or rejected.
+
+Application listing, review, document decisions, offer issuance, and activation resends require an authenticated administrator. Offer issuance and activation email require SMTP and `PUBLIC_BASE_URL`. Set `SMTP_HOST`, `SMTP_PORT` (587 by default), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `PUBLIC_BASE_URL`; production requires these settings and an HTTPS public base URL. SMTP delivery uses STARTTLS. Applicant, offer, and activation tokens are stored as hashes and expire after 30 days, 14 days, and 24 hours respectively.
+
+Applicants can use the emailed offer and activation links in a browser; each opens a minimal confirmation form. API clients can instead call `POST /admission/offer/accept` with `{"token":"..."}` and `POST /admission/account/activate` with the token and a new password. If there is no existing same-institution student account for the applicant's email, acceptance creates an inactive student account and sends a one-time activation link. An existing active student account is linked rather than duplicated. The earlier administrator enrollment endpoint also remains available for linking an approved application to an existing same-institution student.
 
 ---
 
@@ -152,6 +158,12 @@ Create a `.env` file in the project root.
 PORT=8080
 DB_SOURCE=postgresql://username:password@localhost:5432/campuscore?sslmode=disable
 JWT_SECRET=your_super_secret_key
+SMTP_HOST=smtp.example.edu
+SMTP_PORT=587
+SMTP_USERNAME=mailer
+SMTP_PASSWORD=replace-with-secret
+SMTP_FROM=admissions@example.edu
+PUBLIC_BASE_URL=https://campus.example.edu
 ```
 
 ### Run the Application

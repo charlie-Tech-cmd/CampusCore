@@ -1,9 +1,11 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"campuscore/internal/models"
 )
@@ -16,6 +18,8 @@ type admissionRepositoryStub struct {
 	rejectedInstitutionID int64
 	rejectedArgs          []string
 	err                   error
+	acceptEmail           string
+	needsActivation       bool
 }
 
 func (r *admissionRepositoryStub) SubmitApplication(application *models.AdmissionApplication) error {
@@ -49,6 +53,47 @@ func (r *admissionRepositoryStub) EnrollApplication(institutionID int64, applica
 	return r.err
 }
 
+func (r *admissionRepositoryStub) UploadDocument(int64, string, *models.AdmissionDocument) error {
+	return r.err
+}
+
+func (r *admissionRepositoryStub) ListDocuments(int64, string) ([]models.AdmissionDocument, error) {
+	return nil, r.err
+}
+
+func (r *admissionRepositoryStub) ReviewDocument(int64, int64, string, string, string) error {
+	return r.err
+}
+
+func (r *admissionRepositoryStub) GetDocument(int64, int64) (*models.AdmissionDocument, error) {
+	return nil, r.err
+}
+
+func (r *admissionRepositoryStub) IssueOffer(int64, string, string, string, string, time.Time) error {
+	return r.err
+}
+
+func (r *admissionRepositoryStub) IssueActivation(int64, string, string, string, string, time.Time) (string, error) {
+	return "", r.err
+}
+
+func (r *admissionRepositoryStub) AcceptOffer(int64, string, *models.User, string, time.Time) (string, bool, error) {
+	return r.acceptEmail, r.needsActivation, r.err
+}
+
+func (r *admissionRepositoryStub) ActivateStudent(int64, string, string) error {
+	return r.err
+}
+
+type admissionEmailSenderStub struct {
+	sent int
+}
+
+func (s *admissionEmailSenderStub) Send(context.Context, string, string, string) error {
+	s.sent++
+	return nil
+}
+
 func TestAdmissionServiceSubmitGeneratesNumberAndScopesApplication(t *testing.T) {
 	repo := &admissionRepositoryStub{}
 	service := NewAdmissionService(repo)
@@ -59,6 +104,7 @@ func TestAdmissionServiceSubmitGeneratesNumberAndScopesApplication(t *testing.T)
 		FacultyID:     2,
 		DepartmentID:  3,
 		Programme:     " Computer Science ",
+		EntryLevel:    100,
 		Session:       " 2026/2027 ",
 	}
 
@@ -87,6 +133,7 @@ func TestAdmissionServiceSubmitRejectsMissingInstitutionAndInvalidEmail(t *testi
 		FacultyID:     2,
 		DepartmentID:  3,
 		Programme:     "Computer Science",
+		EntryLevel:    100,
 		Session:       "2026/2027",
 	}
 	if err := service.SubmitApplication(application); err == nil {
@@ -109,6 +156,7 @@ func TestAdmissionServiceSubmitRejectsOversizedFields(t *testing.T) {
 		FacultyID:     2,
 		DepartmentID:  3,
 		Programme:     "Computer Science",
+		EntryLevel:    100,
 		Session:       "2026/2027",
 	}
 	if err := service.SubmitApplication(application); err == nil {
@@ -150,9 +198,57 @@ func TestAdmissionServicePropagatesRepositoryError(t *testing.T) {
 		FacultyID:     2,
 		DepartmentID:  3,
 		Programme:     "Computer Science",
+		EntryLevel:    100,
 		Session:       "2026/2027",
 	})
 	if !errors.Is(err, want) {
 		t.Fatalf("expected repository error %v, got %v", want, err)
+	}
+}
+
+func TestAdmissionServiceAcceptOfferReturnsEnrollmentState(t *testing.T) {
+	tests := []struct {
+		name            string
+		needsActivation bool
+		wantStatus      models.AdmissionStatus
+		wantEmailsSent  int
+	}{
+		{
+			name:            "new inactive account",
+			needsActivation: true,
+			wantStatus:      models.AdmissionAccepted,
+			wantEmailsSent:  1,
+		},
+		{
+			name:            "existing active account",
+			needsActivation: false,
+			wantStatus:      models.AdmissionEnrolled,
+			wantEmailsSent:  0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &admissionRepositoryStub{
+				acceptEmail:     "alex@example.edu",
+				needsActivation: tt.needsActivation,
+			}
+			sender := &admissionEmailSenderStub{}
+			service := NewAdmissionService(repo, AdmissionOptions{
+				EmailSender:   sender,
+				PublicBaseURL: "https://campus.example.edu",
+			})
+
+			status, err := service.AcceptOffer(context.Background(), 1, "offer-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if status != tt.wantStatus {
+				t.Fatalf("AcceptOffer() status = %q, want %q", status, tt.wantStatus)
+			}
+			if sender.sent != tt.wantEmailsSent {
+				t.Fatalf("sent %d activation emails, want %d", sender.sent, tt.wantEmailsSent)
+			}
+		})
 	}
 }

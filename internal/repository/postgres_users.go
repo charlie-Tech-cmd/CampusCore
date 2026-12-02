@@ -45,7 +45,7 @@ func (r *PostgresUserRepository) Create(user *models.User) error {
 // FindByID performs a fast indexed B-Tree evaluation to match an account by ID code
 func (r *PostgresUserRepository) FindByID(institutionID int64, id string) (*models.User, error) {
 	query := `
-		SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+		SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
 		FROM users 
 		WHERE institution_id = $1 AND id = $2
 		LIMIT 1;`
@@ -69,6 +69,7 @@ func (r *PostgresUserRepository) FindByID(institutionID int64, id string) (*mode
 		&phoneNull,
 		&u.PasswordHash,
 		&u.Role,
+		&u.IsActive,
 		&deptNull,
 		&levelNull,
 		&lastLoginNull,
@@ -104,7 +105,7 @@ func (r *PostgresUserRepository) FindByID(institutionID int64, id string) (*mode
 // FindByEmail searches for an account record matching an explicit login email address
 func (r *PostgresUserRepository) FindByEmail(institutionID int64, email string) (*models.User, error) {
 	query := `
-		SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, department_id, level, last_login, created_at
+		SELECT id, institution_id, surname, first_name, middle_name, email, phone, password_hash, role, is_active, department_id, level, last_login, created_at
 		FROM users 
 		WHERE institution_id = $1 AND email = $2
 		LIMIT 1;`
@@ -128,6 +129,7 @@ func (r *PostgresUserRepository) FindByEmail(institutionID int64, email string) 
 		&phoneNull,
 		&u.PasswordHash,
 		&u.Role,
+		&u.IsActive,
 		&deptNull,
 		&levelNull,
 		&lastLoginNull,

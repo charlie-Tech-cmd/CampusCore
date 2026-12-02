@@ -120,6 +120,39 @@ func registerRoutes(
 			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.EnrollApplication)),
 		),
 	)
+	mux.HandleFunc("POST /admission/documents", admissionHandler.UploadDocument)
+	mux.Handle(
+		"GET /admission/documents",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.ListDocuments)),
+		),
+	)
+	mux.Handle(
+		"GET /admission/documents/file",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.DownloadDocument)),
+		),
+	)
+	mux.Handle(
+		"POST /admission/documents/verify",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.VerifyDocument)),
+		),
+	)
+	mux.Handle(
+		"POST /admission/offer",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.IssueOffer)),
+		),
+	)
+	mux.HandleFunc("/admission/offer/accept", admissionHandler.AcceptOffer)
+	mux.HandleFunc("/admission/account/activate", admissionHandler.ActivateAccount)
+	mux.Handle(
+		"POST /admission/account/resend-activation",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin")(http.HandlerFunc(admissionHandler.ResendActivation)),
+		),
+	)
 
 	mux.Handle(
 		"/api/v1/auth/me",

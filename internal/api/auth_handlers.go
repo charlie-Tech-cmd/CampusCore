@@ -80,6 +80,13 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if !user.IsActive {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error": "Invalid identification numbers or password signature."}`))
+		return
+	}
+
 	// Verify password.
 	if !auth.CheckPasswordHash(req.Password, user.PasswordHash) {
 		w.Header().Set("Content-Type", "application/json")
@@ -158,128 +165,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Register creates a new CampusCore user account.
+// Register is retained for compatibility while student creation is admissions-only.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
-	// Only POST requests are allowed.
 	if r.Method != http.MethodPost {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusMethodNotAllowed)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Method not allowed. Use POST.",
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
+			"error": "method not allowed",
 		})
 		return
 	}
-
-	// Decode incoming request.
-	var req models.UserOnboarding
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Invalid request payload.",
-		})
-		return
-	}
-
-	// Public registration is limited to student accounts.
-	if req.Role != models.RoleStudent {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Only student accounts can be created through public registration.",
-		})
-		return
-	}
-	institutionID := middleware.CurrentInstitutionID(r)
-	if institutionID <= 0 {
-		http.Error(w, "institution context is required", http.StatusNotFound)
-		return
-	}
-
-	// Validate password confirmation.
-	if req.Password != req.ConfirmPassword {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Passwords do not match.",
-		})
-		return
-	}
-
-	// Ensure the ID does not already exist.
-	if _, err := h.userRepo.FindByID(institutionID, req.ID); err == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "User already exists.",
-		})
-		return
-	}
-
-	// Ensure the email does not already exist.
-	if _, err := h.userRepo.FindByEmail(institutionID, req.Email); err == nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Email already registered.",
-		})
-		return
-	}
-
-	// Hash the password.
-	hashedPassword, err := auth.HashPassword(req.Password)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Failed to secure password.",
-		})
-		return
-	}
-
-	// Build the user entity.
-	user := &models.User{
-		ID:           req.ID,
-		InstitutionID: institutionID,
-		Surname:      req.Surname,
-		FirstName:    req.FirstName,
-		MiddleName:   req.MiddleName,
-		Email:        req.Email,
-		Phone:        req.Phone,
-		PasswordHash: hashedPassword,
-		Role:         req.Role,
-		DepartmentID: req.DepartmentID,
-		Level:        req.Level,
-	}
-
-	// Persist the new user.
-
-	if err := h.userRepo.Create(user); err != nil {
-		log.Printf("REGISTER: failed to create user %s: %v", user.ID, err)
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": "Failed to create user account.",
-		})
-		return
-	}
-	// Respond.
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
-	_ = json.NewEncoder(w).Encode(RegisterResponse{
-		Message: "Account created successfully.",
-		UserID:  user.ID,
-		Role:    string(user.Role),
+	writeJSON(w, http.StatusGone, map[string]string{
+		"error": "public student registration is disabled; submit an admission application instead",
 	})
 }
 

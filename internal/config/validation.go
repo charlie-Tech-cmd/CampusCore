@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
+	"net/url"
 	"strings"
 )
 
@@ -159,6 +161,35 @@ func Validate(cfg *Config) error {
 
 	if cfg.Notification.ShutdownTimeout <= 0 {
 		return errors.New("notification shutdown timeout must be greater than zero")
+	}
+	if strings.TrimSpace(cfg.Notification.SMTPHost) == "" {
+		if strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") {
+			return errors.New("SMTP_HOST is required in production for account verification")
+		}
+	} else {
+		if strings.ContainsAny(cfg.Notification.SMTPHost, " /:@") {
+			return errors.New("SMTP_HOST must be a hostname without a scheme, port, or path")
+		}
+		if cfg.Notification.SMTPPort < 1 || cfg.Notification.SMTPPort > 65535 {
+			return errors.New("SMTP_PORT must be between 1 and 65535")
+		}
+		if (cfg.Notification.SMTPUsername == "") != (cfg.Notification.SMTPPassword == "") {
+			return errors.New("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
+		}
+		from, err := mail.ParseAddress(cfg.Notification.SMTPFrom)
+		if err != nil || from.Address != cfg.Notification.SMTPFrom {
+			return errors.New("SMTP_FROM must be a valid email address")
+		}
+		publicURL, err := url.Parse(cfg.Notification.PublicBaseURL)
+		if err != nil || publicURL.Host == "" ||
+			(publicURL.Scheme != "https" && publicURL.Scheme != "http") ||
+			publicURL.User != nil || publicURL.RawQuery != "" || publicURL.Fragment != "" {
+			return errors.New("PUBLIC_BASE_URL must be an absolute HTTP(S) URL without credentials, query, or fragment")
+		}
+		if strings.EqualFold(strings.TrimSpace(cfg.Environment), "production") &&
+			publicURL.Scheme != "https" {
+			return errors.New("PUBLIC_BASE_URL must use HTTPS in production")
+		}
 	}
 
 	return nil

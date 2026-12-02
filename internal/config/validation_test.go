@@ -74,6 +74,12 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				cfg.Server.TLSKeyFile = "server.key"
 				cfg.Auth.CookieSecure = true
 				cfg.Tenant.BaseDomain = "campuscore.edu"
+				cfg.Notification.SMTPHost = "smtp.campuscore.edu"
+				cfg.Notification.SMTPPort = 587
+				cfg.Notification.SMTPUsername = "mailer"
+				cfg.Notification.SMTPPassword = "secret"
+				cfg.Notification.SMTPFrom = "admissions@campuscore.edu"
+				cfg.Notification.PublicBaseURL = "https://campuscore.edu"
 			},
 		},
 	}
@@ -95,6 +101,31 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				t.Fatalf("Validate() error = %v, want it to contain %q", err, tt.wantErrText)
 			}
 		})
+	}
+}
+
+func TestValidateSMTPConfigurationRequiresCompleteSecureSettings(t *testing.T) {
+	cfg := validConfigForValidationTests()
+	cfg.Notification.SMTPHost = "smtp.campuscore.edu"
+	cfg.Notification.SMTPPort = 587
+	cfg.Notification.SMTPUsername = "mailer"
+	cfg.Notification.SMTPFrom = "admissions@campuscore.edu"
+	cfg.Notification.PublicBaseURL = "https://campuscore.edu"
+	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), "SMTP_USERNAME and SMTP_PASSWORD") {
+		t.Fatalf("expected partial SMTP credentials to be rejected, got %v", err)
+	}
+
+	cfg.Notification.SMTPUsername = "mailer"
+	cfg.Notification.SMTPPassword = "secret"
+	cfg.Notification.SMTPFrom = "admissions@campuscore.edu"
+	cfg.Notification.PublicBaseURL = "http://campuscore.edu"
+	cfg.Environment = "production"
+	cfg.Server.TLSCertFile = "server.crt"
+	cfg.Server.TLSKeyFile = "server.key"
+	cfg.Auth.CookieSecure = true
+	cfg.Tenant.BaseDomain = "campuscore.edu"
+	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), "PUBLIC_BASE_URL must use HTTPS") {
+		t.Fatalf("expected insecure public URL to be rejected, got %v", err)
 	}
 }
 

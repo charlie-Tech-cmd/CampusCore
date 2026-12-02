@@ -15,7 +15,15 @@ import (
 )
 
 // Background worker.
-func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig, tenantCfg config.TenantConfig, environment string) (*http.Server, *notification.Worker) {
+func newServer(
+	db *sql.DB,
+	cfg config.ServerConfig,
+	authCfg config.AuthConfig,
+	tenantCfg config.TenantConfig,
+	emailSender notification.EmailSender,
+	publicBaseURL string,
+	environment string,
+) (*http.Server, *notification.Worker) {
 	worker := notification.NewWorker(100)
 	worker.Start()
 
@@ -81,7 +89,13 @@ func newServer(db *sql.DB, cfg config.ServerConfig, authCfg config.AuthConfig, t
 	attendanceService := services.NewAttendanceService(
 		attendanceRepo,
 	)
-	admissionService := services.NewAdmissionService(admissionRepo)
+	admissionService := services.NewAdmissionService(
+		admissionRepo,
+		services.AdmissionOptions{
+			EmailSender:   emailSender,
+			PublicBaseURL: publicBaseURL,
+		},
+	)
 	reportService := services.NewReportService(reportRepo)
 	userService := services.NewUserService(userRepo)
 

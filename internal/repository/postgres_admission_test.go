@@ -20,24 +20,32 @@ func TestAdmissionSubmitPersistsTenantAndInitialHistory(t *testing.T) {
 	defer db.Close()
 
 	repo := NewPostgresAdmissionRepository(db)
-	application := &models.AdmissionApplication{
-		InstitutionID: 1,
-		ApplicationNo: "APP-123",
-		ApplicantName: "Alex Student",
-		Email:         "alex@example.edu",
-		FacultyID:     2,
-		DepartmentID:  3,
-		Programme:     "Computer Science",
-		Session:       "2026/2027",
-	}
 	createdAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	application := &models.AdmissionApplication{
+		InstitutionID:         1,
+		ApplicationNo:         "APP-123",
+		ApplicantName:         "Alex Student",
+		FirstName:             "Alex",
+		Surname:               "Student",
+		Email:                 "alex@example.edu",
+		FacultyID:             2,
+		DepartmentID:          3,
+		Programme:             "Computer Science",
+		EntryLevel:            100,
+		Session:               "2026/2027",
+		PortalAccessTokenHash: "portal-token-hash",
+		PortalTokenExpiresAt:  createdAt.Add(30 * 24 * time.Hour),
+	}
 
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO admission_applications")).
-		WithArgs(1, "APP-123", "Alex Student", "alex@example.edu", "", 2, 3, "Computer Science", "2026/2027").
+		WithArgs(1, "APP-123", "Alex Student", "Alex", "Student", "", "alex@example.edu", "", 2, 3, "Computer Science", 100, "2026/2027").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).AddRow(7, createdAt, createdAt))
 	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO admission_application_events")).
 		WithArgs(1, "APP-123", models.AdmissionPending).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO admission_tokens")).
+		WithArgs(1, "APP-123", "portal-token-hash", application.PortalTokenExpiresAt).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
 
@@ -62,19 +70,24 @@ func TestAdmissionSubmitRejectsForeignDepartmentOrSession(t *testing.T) {
 	repo := NewPostgresAdmissionRepository(db)
 	mock.ExpectBegin()
 	mock.ExpectQuery(regexp.QuoteMeta("INSERT INTO admission_applications")).
-		WithArgs(int64(8), "APP-123", "Alex Student", "alex@example.edu", "", 2, 3, "Computer Science", "2026/2027").
+		WithArgs(int64(8), "APP-123", "Alex Student", "Alex", "Student", "", "alex@example.edu", "", 2, 3, "Computer Science", 100, "2026/2027").
 		WillReturnError(sql.ErrNoRows)
 	mock.ExpectRollback()
 
 	err = repo.SubmitApplication(&models.AdmissionApplication{
-		InstitutionID: 8,
-		ApplicationNo: "APP-123",
-		ApplicantName: "Alex Student",
-		Email:         "alex@example.edu",
-		FacultyID:     2,
-		DepartmentID:  3,
-		Programme:     "Computer Science",
-		Session:       "2026/2027",
+		InstitutionID:         8,
+		ApplicationNo:         "APP-123",
+		ApplicantName:         "Alex Student",
+		FirstName:             "Alex",
+		Surname:               "Student",
+		Email:                 "alex@example.edu",
+		FacultyID:             2,
+		DepartmentID:          3,
+		Programme:             "Computer Science",
+		EntryLevel:            100,
+		Session:               "2026/2027",
+		PortalAccessTokenHash: "portal-token-hash",
+		PortalTokenExpiresAt:  time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
 	})
 	if err == nil {
 		t.Fatal("expected invalid institutional references to be rejected")

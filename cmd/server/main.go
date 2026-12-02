@@ -6,6 +6,7 @@ import (
 
 	"campuscore/internal/config"
 	dbmigrate "campuscore/internal/database/migrate"
+	"campuscore/internal/notification"
 )
 
 func main() {
@@ -30,7 +31,29 @@ func main() {
 	}
 
 	// Build the HTTP server and background workers.
-	server, worker := newServer(dbContainer.Pool, cfg.Server, cfg.Auth, cfg.Tenant, cfg.Environment)
+	var emailSender notification.EmailSender
+	if cfg.Notification.SMTPHost != "" {
+		emailSender, err = notification.NewSMTPSender(notification.SMTPConfig{
+			Host:     cfg.Notification.SMTPHost,
+			Port:     cfg.Notification.SMTPPort,
+			Username: cfg.Notification.SMTPUsername,
+			Password: cfg.Notification.SMTPPassword,
+			From:     cfg.Notification.SMTPFrom,
+		})
+		if err != nil {
+			log.Fatalf("failed to configure SMTP email delivery: %v", err)
+		}
+	}
+
+	server, worker := newServer(
+		dbContainer.Pool,
+		cfg.Server,
+		cfg.Auth,
+		cfg.Tenant,
+		emailSender,
+		cfg.Notification.PublicBaseURL,
+		cfg.Environment,
+	)
 
 	// Stop the worker with a bounded deadline before closing the database.
 	defer func() {
