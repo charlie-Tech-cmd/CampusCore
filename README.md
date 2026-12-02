@@ -105,6 +105,15 @@ Application listing, review, document decisions, offer issuance, and activation 
 
 Applicants can use the emailed offer and activation links in a browser; each opens a minimal confirmation form. API clients can instead call `POST /admission/offer/accept` with `{"token":"..."}` and `POST /admission/account/activate` with the token and a new password. If there is no existing same-institution student account for the applicant's email, acceptance creates an inactive student account and sends a one-time activation link. An existing active student account is linked rather than duplicated. The earlier administrator enrollment endpoint also remains available for linking an approved application to an existing same-institution student.
 
+### Student course management
+
+Authenticated students can use `POST /api/v1/student/courses/register` with
+`{"course_code":"CSC401","session":"2025/2026","semester":"First"}` to register,
+`GET /api/v1/student/courses` to list their enrollments, and
+`DELETE /api/v1/student/courses?course=CSC401&session=2025%2F2026&semester=First`
+to drop a course. Registration and course drops share the transactional
+academic service so enrollment records and course capacity remain consistent.
+
 ---
 
 ## Project Structure

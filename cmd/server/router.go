@@ -198,10 +198,26 @@ func registerRoutes(
 
 	// Student
 	mux.Handle(
-		"/api/v1/student/courses/register",
+		"POST /api/v1/student/courses/register",
 		authMiddleware.Authenticate(
 			authMiddleware.RequireRole("student")(
-				http.HandlerFunc(studentHandler.RegisterCourse),
+				http.HandlerFunc(registrationHandler.RegisterCourse),
+			),
+		),
+	)
+	mux.Handle(
+		"GET /api/v1/student/courses",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("student")(
+				http.HandlerFunc(registrationHandler.GetStudentCourses),
+			),
+		),
+	)
+	mux.Handle(
+		"DELETE /api/v1/student/courses",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("student")(
+				http.HandlerFunc(registrationHandler.DropCourse),
 			),
 		),
 	)

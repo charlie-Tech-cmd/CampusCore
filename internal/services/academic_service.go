@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"campuscore/internal/models"
 
@@ -38,6 +39,7 @@ func (s *AcademicService) RegisterCourse(
 
 	// 1. Fetch course details and lock the course row.
 	var creditUnits, level, maxCapacity, currentEnrolled int
+	var isActive bool
 	var courseSemester sql.NullString
 	courseQuery := `
     SELECT
@@ -45,7 +47,8 @@ func (s *AcademicService) RegisterCourse(
         level,
         max_capacity,
         current_enrolled,
-        semester
+        semester,
+        is_active
     FROM courses
     WHERE institution_id = $1 AND code = $2
     FOR UPDATE;
@@ -57,6 +60,7 @@ func (s *AcademicService) RegisterCourse(
 		&maxCapacity,
 		&currentEnrolled,
 		&courseSemester,
+		&isActive,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -66,6 +70,10 @@ func (s *AcademicService) RegisterCourse(
 		}
 
 		return err
+	}
+
+	if !isActive {
+		return errors.New("course is not active")
 	}
 
 	if !courseSemester.Valid || courseSemester.String != semester {
@@ -93,7 +101,8 @@ func (s *AcademicService) RegisterCourse(
 		FROM users
 		WHERE institution_id = $1
 		  AND id = $2
-		  AND role = 'student';
+		  AND role = 'student'
+		FOR UPDATE;
 	`
 	err = tx.QueryRow(studentQuery, institutionID, studentID).Scan(&studentLevel)
 	if err != nil {
@@ -312,6 +321,95 @@ func (s *AcademicService) RegisterCourse(
 		return err
 	}
 
+	return nil
+}
+
+// DropCourse removes a student's enrollment and updates capacity atomically.
+func (s *AcademicService) DropCourse(
+	institutionID int64,
+	studentID string,
+	courseCode string,
+	session string,
+	semester string,
+) error {
+	if institutionID <= 0 ||
+		strings.TrimSpace(studentID) == "" ||
+		strings.TrimSpace(courseCode) == "" ||
+		strings.TrimSpace(session) == "" ||
+		strings.TrimSpace(semester) == "" {
+		return errors.New("institution, student, course, session, and semester are required")
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to initialize transaction context: %w", err)
+	}
+	defer tx.Rollback()
+
+	var currentEnrolled int
+	err = tx.QueryRow(`
+		SELECT current_enrolled
+		FROM courses
+		WHERE institution_id = $1 AND code = $2
+		FOR UPDATE`,
+		institutionID,
+		courseCode,
+	).Scan(&currentEnrolled)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("course not found")
+		}
+		return fmt.Errorf("failed to lock course for drop: %w", err)
+	}
+
+	var enrollmentID int64
+	err = tx.QueryRow(`
+		DELETE FROM student_courses
+		WHERE institution_id = $1
+		  AND student_id = $2
+		  AND course_code = $3
+		  AND session_id = (
+		      SELECT id
+		      FROM academic_sessions
+		      WHERE institution_id = $1
+		        AND session_name = $4
+		        AND semester = $5
+		  )
+		RETURNING id`,
+		institutionID,
+		studentID,
+		courseCode,
+		session,
+		semester,
+	).Scan(&enrollmentID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("enrollment not found")
+		}
+		return fmt.Errorf("failed to remove course enrollment: %w", err)
+	}
+
+	result, err := tx.Exec(`
+		UPDATE courses
+		SET current_enrolled = GREATEST(current_enrolled - 1, 0)
+		WHERE institution_id = $1 AND code = $2`,
+		institutionID,
+		courseCode,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update course enrollment count: %w", err)
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to verify course enrollment count: %w", err)
+	}
+	if rowsAffected != 1 {
+		return errors.New("course enrollment count was not updated")
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit course drop: %w", err)
+	}
 	return nil
 }
 

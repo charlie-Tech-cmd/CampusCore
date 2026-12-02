@@ -90,7 +90,7 @@ func TestRegisterCourse_CourseNotFound(t *testing.T) {
 
 	mock.ExpectBegin()
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnError(sql.ErrNoRows)
 
 	mock.ExpectRollback()
@@ -117,6 +117,85 @@ func TestRegisterCourse_CourseNotFound(t *testing.T) {
 	}
 }
 
+func TestRegisterCourse_RejectsInactiveCourse(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	service := NewAcademicService(db)
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
+		WithArgs(int64(1), "CSC401").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active",
+		}).AddRow(3, 400, 100, 10, "First", false))
+	mock.ExpectRollback()
+
+	err = service.RegisterCourse(1, "STU001", "CSC401", "2025/2026", "First")
+	if err == nil || err.Error() != "course is not active" {
+		t.Fatalf("RegisterCourse() error = %v, want course is not active", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDropCourseUpdatesEnrollmentAndCapacityAtomically(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	service := NewAcademicService(db)
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT current_enrolled\s+FROM courses`).
+		WithArgs(int64(1), "CSC401").
+		WillReturnRows(sqlmock.NewRows([]string{"current_enrolled"}).AddRow(12))
+	mock.ExpectQuery(`DELETE FROM student_courses`).
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(9))
+	mock.ExpectExec(`UPDATE courses`).
+		WithArgs(int64(1), "CSC401").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	if err := service.DropCourse(1, "STU001", "CSC401", "2025/2026", "First"); err != nil {
+		t.Fatalf("DropCourse() error = %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDropCourseMissingEnrollmentRollsBack(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	service := NewAcademicService(db)
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT current_enrolled\s+FROM courses`).
+		WithArgs(int64(1), "CSC401").
+		WillReturnRows(sqlmock.NewRows([]string{"current_enrolled"}).AddRow(12))
+	mock.ExpectQuery(`DELETE FROM student_courses`).
+		WithArgs(int64(1), "STU001", "CSC401", "2025/2026", "First").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectRollback()
+
+	err = service.DropCourse(1, "STU001", "CSC401", "2025/2026", "First")
+	if err == nil || err.Error() != "enrollment not found" {
+		t.Fatalf("DropCourse() error = %v, want enrollment not found", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRegisterCourse_CourseFull(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
@@ -129,9 +208,9 @@ func TestRegisterCourse_CourseFull(t *testing.T) {
 	mock.ExpectBegin()
 
 	rows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 100, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 100, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(rows)
 
 	mock.ExpectRollback()
@@ -170,9 +249,9 @@ func TestRegisterCourse_InvalidStudent(t *testing.T) {
 	mock.ExpectBegin()
 
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	mock.ExpectQuery(
@@ -217,9 +296,9 @@ func TestRegisterCourse_LevelRestriction(t *testing.T) {
 	mock.ExpectBegin()
 
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
@@ -269,9 +348,9 @@ func TestRegisterCourse_CreditLimitExceeded(t *testing.T) {
 
 	// Course exists
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
@@ -332,9 +411,9 @@ func TestRegisterCourse_PrerequisiteFailed(t *testing.T) {
 
 	// Course lookup
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
@@ -416,9 +495,9 @@ func TestRegisterCourse_InsertError(t *testing.T) {
 
 	// Course lookup
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
@@ -500,9 +579,9 @@ func TestRegisterCourse_UpdateEnrollmentError(t *testing.T) {
 
 	// Course lookup
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
@@ -590,10 +669,10 @@ func TestRegisterCourse_Success(t *testing.T) {
 
 	// Course lookup
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
 	mock.ExpectQuery(
-		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`,
+		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`,
 	).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
@@ -676,9 +755,9 @@ func TestRegisterCourse_CommitError(t *testing.T) {
 
 	// Course lookup
 	courseRows := sqlmock.NewRows([]string{
-		"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First")
+		"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true)
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(courseRows)
 
 	// Student lookup
@@ -764,7 +843,7 @@ func TestRegisterCourse_CourseQueryError(t *testing.T) {
 
 	mock.ExpectBegin()
 
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnError(errors.New("database unavailable"))
 
 	mock.ExpectRollback()
@@ -802,10 +881,10 @@ func TestRegisterCourse_LoadQueryError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup succeeds
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
-				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 10, "First"),
+				"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 10, "First", true),
 		)
 
 	// Student lookup succeeds
@@ -855,9 +934,9 @@ func TestRegisterCourse_PrerequisiteQueryError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup succeeds
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(sqlmock.NewRows([]string{
-			"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 10, "First"))
+			"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 10, "First", true))
 
 	// Student lookup succeeds
 	mock.ExpectQuery("SELECT level FROM users").
@@ -913,11 +992,11 @@ func TestRegisterCourse_PrerequisiteScanError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
-				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 100, 100, 20, "First"),
+				"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 100, 100, 20, "First", true),
 		)
 
 	// Student lookup
@@ -975,11 +1054,11 @@ func TestRegisterCourse_PrerequisiteCheckError(t *testing.T) {
 	mock.ExpectBegin()
 
 	// Course lookup
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).
 		WithArgs(int64(1), "CS101").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
-				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 100, 100, 20, "First"),
+				"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 100, 100, 20, "First", true),
 		)
 
 	// Student lookup
@@ -1041,10 +1120,10 @@ func TestRegisterCourse_DuplicateRegistration(t *testing.T) {
 	mock.ExpectBegin()
 
 	// 1. Course lookup.
-	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`).WithArgs(int64(1), "CSC401").
+	mock.ExpectQuery(`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`).WithArgs(int64(1), "CSC401").
 		WillReturnRows(
 			sqlmock.NewRows([]string{
-				"credit_units", "level", "max_capacity", "current_enrolled", "semester"}).AddRow(3, 400, 100, 50, "First"),
+				"credit_units", "level", "max_capacity", "current_enrolled", "semester", "is_active"}).AddRow(3, 400, 100, 50, "First", true),
 		)
 
 	// 2. Student lookup.
@@ -1141,7 +1220,7 @@ func TestRegisterCourse_NullCourseSemester(t *testing.T) {
 	mock.ExpectBegin()
 
 	mock.ExpectQuery(
-		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester\s+FROM courses`,
+		`SELECT\s+credit_units,\s+level,\s+max_capacity,\s+current_enrolled,\s+semester,\s+is_active\s+FROM courses`,
 	).
 		WithArgs(int64(1), "CSC401").
 		WillReturnRows(
@@ -1151,7 +1230,8 @@ func TestRegisterCourse_NullCourseSemester(t *testing.T) {
 				"max_capacity",
 				"current_enrolled",
 				"semester",
-			}).AddRow(3, 400, 100, 50, nil),
+				"is_active",
+			}).AddRow(3, 400, 100, 50, nil, true),
 		)
 
 	mock.ExpectRollback()

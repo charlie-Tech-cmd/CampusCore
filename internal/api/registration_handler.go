@@ -35,6 +35,22 @@ type RegistrationHandler struct {
 	service RegistrationService
 }
 
+func (h *RegistrationHandler) authenticatedStudentID(
+	w http.ResponseWriter,
+	r *http.Request,
+) (string, bool) {
+	studentID := middleware.CurrentUserID(r)
+	if studentID == "" {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return "", false
+	}
+	if middleware.CurrentUserRole(r) != "student" {
+		http.Error(w, "student role required", http.StatusForbidden)
+		return "", false
+	}
+	return studentID, true
+}
+
 func NewRegistrationHandler(service RegistrationService) *RegistrationHandler {
 	return &RegistrationHandler{
 		service: service,
@@ -51,10 +67,8 @@ func (h *RegistrationHandler) DropCourse(
 		return
 	}
 
-	studentID := middleware.CurrentUserID(r)
-
-	if studentID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	studentID, ok := h.authenticatedStudentID(w, r)
+	if !ok {
 		return
 	}
 
@@ -109,10 +123,8 @@ func (h *RegistrationHandler) RegisterCourse(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	studentID := middleware.CurrentUserID(r)
-
-	if studentID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	studentID, ok := h.authenticatedStudentID(w, r)
+	if !ok {
 		return
 	}
 
@@ -153,10 +165,8 @@ func (h *RegistrationHandler) GetStudentCourses(
 		return
 	}
 
-	studentID := middleware.CurrentUserID(r)
-
-	if studentID == "" {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	studentID, ok := h.authenticatedStudentID(w, r)
+	if !ok {
 		return
 	}
 

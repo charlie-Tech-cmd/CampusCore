@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"campuscore/internal/api"
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
 	"campuscore/internal/tenant"
@@ -24,7 +25,7 @@ func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
 		nil,
 		nil,
 		nil,
-		nil,
+		api.NewRegistrationHandler(nil),
 		nil,
 		nil,
 		nil,
@@ -39,9 +40,10 @@ func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
 func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 	router, sessions := securityTestRouter(t)
 	tests := []struct {
-		name string
-		path string
-		role string
+		name   string
+		method string
+		path   string
+		role   string
 	}{
 		{name: "student cannot record payments", path: "/api/v1/payments", role: "student"},
 		{name: "lecturer cannot submit results", path: "/api/v1/results/submit", role: "lecturer"},
@@ -56,6 +58,9 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 		{name: "student cannot change notification channels", path: "/api/v1/notifications/settings/channels", role: "student"},
 		{name: "student cannot change notification templates", path: "/api/v1/notifications/settings/templates", role: "student"},
 		{name: "student cannot manage notification dead letters", path: "/api/v1/notifications/settings/dead-letter", role: "student"},
+		{name: "lecturer cannot register courses", method: http.MethodPost, path: "/api/v1/student/courses/register", role: "lecturer"},
+		{name: "lecturer cannot list student courses", path: "/api/v1/student/courses", role: "lecturer"},
+		{name: "lecturer cannot drop courses", method: http.MethodDelete, path: "/api/v1/student/courses?course=CSC401&session=2025%2F2026&semester=First", role: "lecturer"},
 	}
 
 	for _, tt := range tests {
@@ -64,7 +69,11 @@ func TestSecuritySensitiveRoutesRejectUnauthorizedRoles(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create test session: %v", err)
 			}
-			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			method := tt.method
+			if method == "" {
+				method = http.MethodGet
+			}
+			req := httptest.NewRequest(method, tt.path, nil)
 			req = req.WithContext(tenant.WithInstitutionID(req.Context(), 1))
 			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
 			rec := httptest.NewRecorder()
@@ -86,6 +95,28 @@ func TestStudentProfileRouteRequiresAuthentication(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+	}
+}
+
+func TestStudentCourseRoutesRequireAuthentication(t *testing.T) {
+	router, _ := securityTestRouter(t)
+	tests := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodPost, path: "/api/v1/student/courses/register"},
+		{method: http.MethodGet, path: "/api/v1/student/courses"},
+		{method: http.MethodDelete, path: "/api/v1/student/courses?course=CSC401&session=2025%2F2026&semester=First"},
+	}
+
+	for _, tt := range tests {
+		req := httptest.NewRequest(tt.method, tt.path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s: expected status %d, got %d", tt.method, tt.path, http.StatusUnauthorized, rec.Code)
+		}
 	}
 }
 

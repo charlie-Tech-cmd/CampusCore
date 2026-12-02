@@ -142,6 +142,24 @@ func TestRegistrationHandler_RegisterCourse_Unauthorized(t *testing.T) {
 	}
 }
 
+func TestRegistrationHandler_RejectsNonStudentRole(t *testing.T) {
+	handler := NewRegistrationHandler(&mockRegistrationService{})
+	req := authenticatedRequest(
+		http.MethodPost,
+		"/api/v1/student/courses/register",
+		bytes.NewBufferString(`{"course_code":"CSC401","session":"2025/2026","semester":"First"}`),
+	)
+	session := req.Context().Value(middleware.UserContextKey).(*auth.Session)
+	session.Role = "lecturer"
+
+	rec := httptest.NewRecorder()
+	handler.RegisterCourse(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+}
+
 func TestRegistrationHandler_RegisterCourse_InvalidJSON(t *testing.T) {
 	handler := NewRegistrationHandler(&mockRegistrationService{})
 

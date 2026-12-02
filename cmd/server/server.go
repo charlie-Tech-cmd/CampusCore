@@ -132,8 +132,7 @@ func newServer(
 	courseService := services.NewCourseService(courseRepo)
 
 	registrationService := services.NewRegistrationService(
-		userRepo,
-		courseRepo,
+		academicService,
 		enrollmentRepo,
 	)
 	resultService := services.NewResultService(resultRepo)
