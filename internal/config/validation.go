@@ -140,6 +140,13 @@ func Validate(cfg *Config) error {
 	}
 
 	// ------------------------------------------------------------------
+	// Payments
+	// ------------------------------------------------------------------
+	if cfg.Environment == "production" && len([]byte(strings.TrimSpace(cfg.Payment.EncryptionKey))) != 32 {
+		return errors.New("PAYMENT_CREDENTIAL_ENCRYPTION_KEY must be exactly 32 bytes in production")
+	}
+
+	// ------------------------------------------------------------------
 	// Notification
 	// ------------------------------------------------------------------
 

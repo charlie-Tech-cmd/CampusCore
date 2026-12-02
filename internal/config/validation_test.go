@@ -45,6 +45,9 @@ func validConfigForValidationTests() *Config {
 			BaseDomain:  "localhost",
 			DefaultSlug: "campuscore-demo-university",
 		},
+		Payment: PaymentConfig{
+			EncryptionKey: "12345678901234567890123456789012",
+		},
 	}
 }
 

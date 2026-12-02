@@ -383,6 +383,45 @@ func registerRoutes(
 			),
 		),
 	)
+	mux.Handle(
+		"/api/v1/payments/initialize",
+		authMiddleware.Authenticate(
+			http.HandlerFunc(paymentHandler.Initialize),
+		),
+	)
+	mux.HandleFunc("/api/v1/payments/webhook", paymentHandler.Webhook)
+	mux.Handle(
+		"/api/v1/payments/config",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin", "bursar")(
+				http.HandlerFunc(paymentHandler.ConfigStatus),
+			),
+		),
+	)
+	mux.Handle(
+		"/api/v1/payments/config/update",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin", "bursar")(
+				http.HandlerFunc(paymentHandler.SaveConfig),
+			),
+		),
+	)
+	mux.Handle(
+		"/api/v1/payments/config/test",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin", "bursar")(
+				http.HandlerFunc(paymentHandler.TestConnection),
+			),
+		),
+	)
+	mux.Handle(
+		"/api/v1/payments/refund",
+		authMiddleware.Authenticate(
+			authMiddleware.RequireRole("admin", "bursar")(
+				http.HandlerFunc(paymentHandler.Refund),
+			),
+		),
+	)
 
 	mux.Handle(
 		"GET /students/profile",

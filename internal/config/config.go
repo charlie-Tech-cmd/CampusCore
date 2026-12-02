@@ -10,4 +10,5 @@ type Config struct {
 	Auth         AuthConfig
 	Notification NotificationConfig
 	Tenant       TenantConfig
+	Payment      PaymentConfig
 }

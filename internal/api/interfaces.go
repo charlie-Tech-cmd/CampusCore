@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"campuscore/internal/models"
+	"campuscore/internal/payments"
+	"campuscore/internal/services"
 )
 
 type AcademicService interface {
@@ -32,6 +34,21 @@ type PaymentService interface {
 		ctx context.Context,
 		reference string,
 	) error
+}
+
+type PaymentGatewayService interface {
+	Providers() []payments.ProviderInfo
+	GetStatus(institutionID int64) (*services.PaymentConfigStatus, error)
+	SaveConfig(institutionID int64, actorID string, request services.PaymentConfigRequest) (*services.PaymentConfigStatus, error)
+	TestConnection(institutionID int64) error
+	Initialize(
+		ctx context.Context,
+		institutionID int64,
+		studentID, invoiceNumber, feeType, session, currency, idempotencyKey, email, callbackURL string,
+		amountMinor int64,
+	) (*services.PaymentInitialization, error)
+	ProcessWebhook(ctx context.Context, institutionID int64, request payments.WebhookRequest) error
+	Refund(ctx context.Context, institutionID int64, reference string, amountMinor int64, idempotencyKey string) error
 }
 
 type GovernanceEngine interface {

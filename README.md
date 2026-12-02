@@ -164,7 +164,37 @@ SMTP_USERNAME=mailer
 SMTP_PASSWORD=replace-with-secret
 SMTP_FROM=admissions@example.edu
 PUBLIC_BASE_URL=https://campus.example.edu
+PAYMENT_CREDENTIAL_ENCRYPTION_KEY=replace-with-a-32-byte-secret
 ```
+
+`PAYMENT_CREDENTIAL_ENCRYPTION_KEY` must be exactly 32 bytes and must be
+kept outside source control. It encrypts institution payment credentials at
+rest.
+
+### Provider-agnostic payments
+
+Payment gateways are selected per institution. The backend exposes the provider
+registry behind `internal/payments.Provider`; Paystack is currently the
+initial adapter. Finance workflows depend on the normalized provider contract,
+not on Paystack response fields.
+
+Institution administrators with `admin` or `bursar` access can manage payment
+configuration through:
+
+- `GET /api/v1/payments/config`
+- `PUT /api/v1/payments/config/update`
+- `POST /api/v1/payments/config/test`
+- `POST /api/v1/payments/initialize`
+- `POST /api/v1/payments/webhook`
+
+Configuration responses never include credential values. Provider credentials
+are AES-GCM encrypted and payment webhooks are accepted only after provider
+signature verification and institution-scoped duplicate-event protection.
+
+To add a gateway, implement `payments.Provider` and register the adapter in
+`cmd/server/server.go`. The adapter should normalize amounts in the provider's
+minor-unit convention, validate supported currencies, verify signatures, and
+map provider statuses to the common payment status values.
 
 ### Run the Application
 

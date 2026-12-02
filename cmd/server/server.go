@@ -10,6 +10,7 @@ import (
 	"campuscore/internal/governance"
 	"campuscore/internal/middleware"
 	"campuscore/internal/notification"
+	"campuscore/internal/payments"
 	"campuscore/internal/repository"
 	"campuscore/internal/services"
 )
@@ -20,6 +21,7 @@ func newServer(
 	cfg config.ServerConfig,
 	authCfg config.AuthConfig,
 	tenantCfg config.TenantConfig,
+	paymentCfg config.PaymentConfig,
 	emailSender notification.EmailSender,
 	publicBaseURL string,
 	environment string,
@@ -45,6 +47,7 @@ func newServer(
 	notificationRepo := repository.NewPostgresNotificationRepository(db)
 	admissionRepo := repository.NewPostgresAdmissionRepository(db)
 	billingRepo := repository.NewPostgresBillingRepository(db)
+	paymentGatewayRepo := repository.NewPostgresPaymentGatewayRepository(db)
 	reportRepo := repository.NewPostgresReportRepository(db)
 
 	billingService := services.NewBillingService(
@@ -64,6 +67,23 @@ func newServer(
 		finRepo,
 		notificationService,
 		nil,
+	)
+	paymentRegistry, err := payments.NewRegistry(payments.NewPaystackProvider(nil))
+	if err != nil {
+		panic(err)
+	}
+	var paymentCipher payments.Cipher
+	if len([]byte(paymentCfg.EncryptionKey)) == 32 {
+		paymentCipher, err = payments.NewAESGCMCipher([]byte(paymentCfg.EncryptionKey))
+		if err != nil {
+			panic(err)
+		}
+	}
+	paymentGatewayService := services.NewPaymentGatewayService(
+		paymentRegistry,
+		paymentGatewayRepo,
+		finRepo,
+		paymentCipher,
 	)
 	governanceService := governance.NewEngine(govRepo)
 
@@ -122,6 +142,7 @@ func newServer(
 
 	paymentHandler := api.NewPaymentHandler(
 		paymentService,
+		paymentGatewayService,
 	)
 
 	departmentHandler := api.NewDepartmentHandler(

@@ -50,6 +50,7 @@ func main() {
 		cfg.Server,
 		cfg.Auth,
 		cfg.Tenant,
+		cfg.Payment,
 		emailSender,
 		cfg.Notification.PublicBaseURL,
 		cfg.Environment,
