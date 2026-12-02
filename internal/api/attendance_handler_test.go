@@ -48,6 +48,25 @@ func (r *attendanceRepositorySpy) GetByLecturer(_ int64, lecturerID string) ([]m
 	return nil, nil
 }
 
+func (r *attendanceRepositorySpy) ListAllPage(_ context.Context, _ int64, page models.PageRequest) (models.PageResult[models.Attendance], error) {
+	return models.PageResult[models.Attendance]{Items: []models.Attendance{}, Limit: page.Limit, Offset: page.Offset}, nil
+}
+
+func (r *attendanceRepositorySpy) ListByStudentPage(_ context.Context, _ int64, studentID string, page models.PageRequest) (models.PageResult[models.Attendance], error) {
+	r.studentQueryCalled = true
+	r.requestedStudentID = studentID
+	return models.PageResult[models.Attendance]{Items: []models.Attendance{}, Limit: page.Limit, Offset: page.Offset}, nil
+}
+
+func (r *attendanceRepositorySpy) ListByCoursePage(_ context.Context, _ int64, _ string, page models.PageRequest) (models.PageResult[models.Attendance], error) {
+	return models.PageResult[models.Attendance]{Items: []models.Attendance{}, Limit: page.Limit, Offset: page.Offset}, nil
+}
+
+func (r *attendanceRepositorySpy) ListByLecturerPage(_ context.Context, _ int64, lecturerID string, page models.PageRequest) (models.PageResult[models.Attendance], error) {
+	r.requestedLecturerID = lecturerID
+	return models.PageResult[models.Attendance]{Items: []models.Attendance{}, Limit: page.Limit, Offset: page.Offset}, nil
+}
+
 func (r *attendanceRepositorySpy) Update(*models.Attendance) error {
 	return nil
 }

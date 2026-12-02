@@ -114,6 +114,28 @@ Authenticated students can use `POST /api/v1/student/courses/register` with
 to drop a course. Registration and course drops share the transactional
 academic service so enrollment records and course capacity remain consistent.
 
+### Performance and scalability status
+
+Transcript generation loads metadata for the distinct course codes in one
+tenant-scoped repository query, then groups and sorts results in
+`O(R + C + S log S)` time, where `R` is the number of results, `C` is the
+number of distinct courses, and `S` is the number of semesters. The dashboard
+summary also retrieves its five aggregate values in one database statement;
+this reduces request round-trips but is not a measured database-latency result.
+
+Attendance, results, and notification list APIs accept `limit` and `offset`
+(default 50, maximum 100). Responses remain JSON arrays for compatibility and
+include `X-Page-Limit`, `X-Page-Offset`, `X-Page-Has-More`, and RFC 8288 `Link`
+navigation metadata. Database queries fetch at most one extra row to determine
+whether another page exists. Database startup validation uses
+`DB_CONNECT_TIMEOUT` (10 seconds by default).
+
+Some internal and dashboard repository operations still load complete
+per-student histories. No production-equivalent database or representative
+workload was available to establish latency percentiles, throughput, query
+plans, or index benefit. Do not treat source-level query-count reductions as
+measured response-time improvements.
+
 ---
 
 ## Project Structure

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 
 	"campuscore/internal/models"
@@ -36,6 +37,24 @@ func (s *ResultService) GetStudentResults(institutionID int64, studentID string)
 // GetCourseResults returns all results for a course.
 func (s *ResultService) GetCourseResults(institutionID int64, courseCode string) ([]models.Result, error) {
 	return s.repo.FindByCourse(institutionID, courseCode)
+}
+
+func (s *ResultService) GetStudentResultsPage(
+	ctx context.Context,
+	institutionID int64,
+	studentID string,
+	page models.PageRequest,
+) (models.PageResult[models.Result], error) {
+	return s.repo.FindByStudentPage(ctx, institutionID, studentID, page)
+}
+
+func (s *ResultService) GetCourseResultsPage(
+	ctx context.Context,
+	institutionID int64,
+	courseCode string,
+	page models.PageRequest,
+) (models.PageResult[models.Result], error) {
+	return s.repo.FindByCoursePage(ctx, institutionID, courseCode, page)
 }
 
 // UpdateResult updates an existing result.

@@ -9,12 +9,13 @@ import (
 // connection pool settings.
 type DatabaseConfig struct {
 	// Connection Settings
-	Host     string
-	Port     string
-	User     string
-	Password string
-	Name     string
-	SSLMode  string
+	Host           string
+	Port           string
+	User           string
+	Password       string
+	Name           string
+	SSLMode        string
+	ConnectTimeout time.Duration
 
 	// Connection Pool Settings
 	MaxOpenConns    int
@@ -26,12 +27,13 @@ type DatabaseConfig struct {
 // loadDatabaseConfig loads PostgreSQL configuration from the environment.
 func loadDatabaseConfig() DatabaseConfig {
 	return DatabaseConfig{
-		Host:     getEnv("DB_HOST", "127.0.0.1"),
-		Port:     getEnv("DB_PORT", "5432"),
-		User:     getEnv("DB_USER", "postgres"),
-		Password: getEnv("DB_PASSWORD", "postgres"),
-		Name:     getEnv("DB_NAME", "campuscore"),
-		SSLMode:  getEnv("DB_SSLMODE", "disable"),
+		Host:           getEnv("DB_HOST", "127.0.0.1"),
+		Port:           getEnv("DB_PORT", "5432"),
+		User:           getEnv("DB_USER", "postgres"),
+		Password:       getEnv("DB_PASSWORD", "postgres"),
+		Name:           getEnv("DB_NAME", "campuscore"),
+		SSLMode:        getEnv("DB_SSLMODE", "disable"),
+		ConnectTimeout: getEnvAsDuration("DB_CONNECT_TIMEOUT", "10s"),
 
 		MaxOpenConns: getEnvAsInt("DB_MAX_OPEN_CONNS", 25),
 		MaxIdleConns: getEnvAsInt("DB_MAX_IDLE_CONNS", 10),

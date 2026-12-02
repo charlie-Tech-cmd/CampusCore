@@ -136,15 +136,18 @@ func (h *AttendanceHandler) ListAttendance(
 		return
 	}
 
-	records, err := h.service.ListAttendance(middleware.CurrentInstitutionID(r))
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	records, err := h.service.ListAttendancePage(r.Context(), middleware.CurrentInstitutionID(r), page)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(records); err != nil {
+	if err := writePage(w, r, records); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
@@ -185,15 +188,23 @@ func (h *AttendanceHandler) ListStudentAttendance(
 		return
 	}
 
-	records, err := h.service.ListStudentAttendance(middleware.CurrentInstitutionID(r), studentID)
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	records, err := h.service.ListStudentAttendancePage(
+		r.Context(),
+		middleware.CurrentInstitutionID(r),
+		studentID,
+		page,
+	)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(records); err != nil {
+	if err := writePage(w, r, records); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
@@ -214,15 +225,23 @@ func (h *AttendanceHandler) ListCourseAttendance(
 
 	courseCode := r.URL.Query().Get("course_code")
 
-	records, err := h.service.ListCourseAttendance(middleware.CurrentInstitutionID(r), courseCode)
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	records, err := h.service.ListCourseAttendancePage(
+		r.Context(),
+		middleware.CurrentInstitutionID(r),
+		courseCode,
+		page,
+	)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(records); err != nil {
+	if err := writePage(w, r, records); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
@@ -261,15 +280,23 @@ func (h *AttendanceHandler) ListLecturerAttendance(
 		return
 	}
 
-	records, err := h.service.ListLecturerAttendance(middleware.CurrentInstitutionID(r), lecturerID)
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	records, err := h.service.ListLecturerAttendancePage(
+		r.Context(),
+		middleware.CurrentInstitutionID(r),
+		lecturerID,
+		page,
+	)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-
-	if err := json.NewEncoder(w).Encode(records); err != nil {
+	if err := writePage(w, r, records); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

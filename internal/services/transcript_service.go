@@ -12,10 +12,14 @@ import (
 	"campuscore/internal/models"
 )
 
+type transcriptCourseRepository interface {
+	FindByCodes(institutionID int64, codes []string) ([]models.Course, error)
+}
+
 // TranscriptService generates student transcripts.
 type TranscriptService struct {
 	users       models.UserRepository
-	courses     models.CourseRepository
+	courses     transcriptCourseRepository
 	results     models.ResultRepository
 	departments models.DepartmentRepository
 	faculties   models.FacultyRepository
@@ -24,7 +28,7 @@ type TranscriptService struct {
 // NewTranscriptService creates a transcript service.
 func NewTranscriptService(
 	users models.UserRepository,
-	courses models.CourseRepository,
+	courses transcriptCourseRepository,
 	results models.ResultRepository,
 	departments models.DepartmentRepository,
 	faculties models.FacultyRepository,
@@ -138,16 +142,33 @@ func (s *TranscriptService) buildSemesterTranscripts(
 	results []models.Result,
 ) ([]models.SemesterTranscript, error) {
 
+	courseCodes := make([]string, 0, len(results))
+	seenCourseCodes := make(map[string]struct{}, len(results))
+	for _, result := range results {
+		if _, seen := seenCourseCodes[result.CourseCode]; seen {
+			continue
+		}
+		seenCourseCodes[result.CourseCode] = struct{}{}
+		courseCodes = append(courseCodes, result.CourseCode)
+	}
+
+	courses, err := s.courses.FindByCodes(institutionID, courseCodes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to find transcript courses: %w", err)
+	}
+	coursesByCode := make(map[string]models.Course, len(courses))
+	for _, course := range courses {
+		coursesByCode[course.Code] = course
+	}
+
 	semesterMap := make(map[string]*models.SemesterTranscript)
 
 	for _, result := range results {
-
-		course, err := s.courses.FindByCode(institutionID, result.CourseCode)
-		if err != nil {
+		course, exists := coursesByCode[result.CourseCode]
+		if !exists {
 			return nil, fmt.Errorf(
-				"failed to find course %s: %w",
+				"failed to find course %s: course not found",
 				result.CourseCode,
-				err,
 			)
 		}
 

@@ -1,10 +1,13 @@
 package repository
 
 import (
-	"campuscore/internal/models"
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"campuscore/internal/models"
+
+	"github.com/lib/pq"
 )
 
 // PostgresCourseRepository implements models.CourseRepository.
@@ -102,6 +105,39 @@ func (r *PostgresCourseRepository) FindByCode(institutionID int64, code string) 
 	}
 
 	return &course, nil
+}
+
+// FindByCodes retrieves transcript course details in one tenant-scoped query.
+func (r *PostgresCourseRepository) FindByCodes(institutionID int64, codes []string) ([]models.Course, error) {
+	if len(codes) == 0 {
+		return []models.Course{}, nil
+	}
+
+	rows, err := r.db.Query(`
+		SELECT code, title, level
+		FROM courses
+		WHERE institution_id = $1 AND code = ANY($2)
+		ORDER BY code`,
+		institutionID,
+		pq.Array(codes),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to retrieve courses by code: %w", err)
+	}
+	defer rows.Close()
+
+	courses := make([]models.Course, 0, len(codes))
+	for rows.Next() {
+		var course models.Course
+		if err := rows.Scan(&course.Code, &course.Title, &course.Level); err != nil {
+			return nil, fmt.Errorf("scan course details: %w", err)
+		}
+		courses = append(courses, course)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate course details: %w", err)
+	}
+	return courses, nil
 }
 
 // GetAll returns every course.

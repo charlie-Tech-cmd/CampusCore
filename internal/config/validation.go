@@ -99,6 +99,10 @@ func Validate(cfg *Config) error {
 		return errors.New("database sslmode cannot be empty")
 	}
 
+	if cfg.Database.ConnectTimeout <= 0 {
+		return errors.New("database connect timeout must be greater than zero")
+	}
+
 	if cfg.Database.MaxOpenConns <= 0 {
 		return errors.New("database max open connections must be greater than zero")
 	}

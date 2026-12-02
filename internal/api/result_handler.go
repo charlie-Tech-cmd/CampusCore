@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -13,6 +14,8 @@ type ResultService interface {
 	SubmitResult(*models.Result) error
 	GetStudentResults(institutionID int64, studentID string) ([]models.Result, error)
 	GetCourseResults(institutionID int64, courseCode string) ([]models.Result, error)
+	GetStudentResultsPage(context.Context, int64, string, models.PageRequest) (models.PageResult[models.Result], error)
+	GetCourseResultsPage(context.Context, int64, string, models.PageRequest) (models.PageResult[models.Result], error)
 	UpdateResult(*models.Result) error
 	DeleteResult(institutionID int64, id int) error
 }
@@ -53,26 +56,49 @@ func (h *ResultHandler) StudentResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results, err := h.service.GetStudentResults(middleware.CurrentInstitutionID(r), studentID)
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	results, err := h.service.GetStudentResultsPage(
+		r.Context(),
+		middleware.CurrentInstitutionID(r),
+		studentID,
+		page,
+	)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(results)
+	if err := writePage(w, r, results); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (h *ResultHandler) CourseResults(w http.ResponseWriter, r *http.Request) {
 	courseCode := r.URL.Query().Get("course_code")
 
-	results, err := h.service.GetCourseResults(middleware.CurrentInstitutionID(r), courseCode)
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	results, err := h.service.GetCourseResultsPage(
+		r.Context(),
+		middleware.CurrentInstitutionID(r),
+		courseCode,
+		page,
+	)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	json.NewEncoder(w).Encode(results)
+	if err := writePage(w, r, results); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (h *ResultHandler) Update(w http.ResponseWriter, r *http.Request) {

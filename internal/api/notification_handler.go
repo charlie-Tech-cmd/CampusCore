@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 
 type notificationService interface {
 	ListForUser(int64, string) ([]models.Notification, error)
+	ListForUserPage(context.Context, int64, string, models.PageRequest) (models.PageResult[models.Notification], error)
 	MarkAsRead(int64, string, int) error
 	MarkAllAsRead(int64, string) error
 	ListChannelConfigs(int64) ([]models.NotificationChannelConfig, error)
@@ -35,15 +37,24 @@ func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	notifications, err := h.service.ListForUser(
+	page, err := parsePageRequest(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	notifications, err := h.service.ListForUserPage(
+		r.Context(),
 		middleware.CurrentInstitutionID(r),
 		middleware.CurrentUserID(r),
+		page,
 	)
 	if err != nil {
 		http.Error(w, "notifications unavailable", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, notifications)
+	if err := writePage(w, r, notifications); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request) {

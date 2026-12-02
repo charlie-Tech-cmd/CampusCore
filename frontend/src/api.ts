@@ -13,6 +13,13 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiPage<T> {
+  items: T[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 function getErrorMessage(payload: unknown, fallback: string): string {
   if (typeof payload === "string" && payload.trim()) {
     return payload;
@@ -29,10 +36,10 @@ function getErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function apiRequest<T>(
+async function requestPayload(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<{ payload: unknown; response: Response }> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -61,5 +68,37 @@ export async function apiRequest<T>(
     );
   }
 
+  return { payload, response };
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const { payload } = await requestPayload(path, options);
   return payload as T;
+}
+
+export async function apiRequestPage<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<ApiPage<T>> {
+  const { payload, response } = await requestPayload(path, options);
+  const limit = Number(response.headers.get("X-Page-Limit"));
+  const offset = Number(response.headers.get("X-Page-Offset"));
+  const hasMoreHeader = response.headers.get("X-Page-Has-More");
+  if (
+    !Array.isArray(payload)
+    || !Number.isInteger(limit)
+    || !Number.isInteger(offset)
+    || (hasMoreHeader !== "true" && hasMoreHeader !== "false")
+  ) {
+    throw new ApiError("The server returned invalid pagination metadata", response.status);
+  }
+  return {
+    items: payload as T[],
+    limit,
+    offset,
+    hasMore: hasMoreHeader === "true",
+  };
 }

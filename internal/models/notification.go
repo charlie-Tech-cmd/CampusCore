@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // NotificationType represents the category of notification.
 type NotificationType string
@@ -63,6 +66,7 @@ type NotificationDeliveryStatus struct {
 type NotificationRepository interface {
 	Create(notification *Notification) error
 	FindByUser(institutionID int64, userID string) ([]Notification, error)
+	FindByUserPage(ctx context.Context, institutionID int64, userID string, page PageRequest) (PageResult[Notification], error)
 	MarkAsRead(institutionID int64, userID string, id int) error
 	MarkAllAsRead(institutionID int64, userID string) error
 	Delete(institutionID int64, id int) error

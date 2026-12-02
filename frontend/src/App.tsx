@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, apiRequest } from "./api";
+import { ApiError, apiRequest, apiRequestPage, type ApiPage } from "./api";
 import "./App.css";
 
 type Role = "student" | "lecturer" | "admin" | "bursar" | "librarian";
@@ -434,7 +434,15 @@ function LoginScreen({ onSignIn }: { onSignIn: (identity: string, password: stri
   );
 }
 
-function pageRequest(role: Role, view: View): { path: string; options?: RequestInit } | null {
+function pageRequest(
+  role: Role,
+  view: View,
+  offset: number,
+): { path: string; options?: RequestInit; paginated?: boolean } | null {
+  const paged = (path: string) => ({
+    path: `${path}?limit=50&offset=${offset}`,
+    paginated: true,
+  });
   if (role === "student") {
     switch (view) {
       case "overview":
@@ -443,22 +451,22 @@ function pageRequest(role: Role, view: View): { path: string; options?: RequestI
       case "courses":
         return { path: "/api/v1/student/courses" };
       case "results":
-        return { path: "/api/v1/results/student" };
+        return paged("/api/v1/results/student");
       case "profile":
         return { path: "/api/v1/student/profile" };
       case "transcript":
         return { path: "/api/v1/student/transcript" };
       case "attendance":
-        return { path: "/api/v1/attendance/student" };
+        return paged("/api/v1/attendance/student");
       case "notifications":
-        return { path: "/api/v1/notifications" };
+        return paged("/api/v1/notifications");
       default:
         return null;
     }
   }
   if (role === "lecturer") {
     return view === "overview" || view === "attendance"
-      ? { path: "/api/v1/attendance/lecturer" }
+      ? paged("/api/v1/attendance/lecturer")
       : null;
   }
   if (role === "admin") {
@@ -477,6 +485,7 @@ function pageRequest(role: Role, view: View): { path: string; options?: RequestI
 
 function Workspace({ user, onSignOut }: { user: User; onSignOut: () => Promise<void> }) {
   const [view, setView] = useState<View>("overview");
+  const [pageOffset, setPageOffset] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [pageResult, setPageResult] = useState<{ key: string; data: unknown } | null>(null);
@@ -484,16 +493,21 @@ function Workspace({ user, onSignOut }: { user: User; onSignOut: () => Promise<v
   const [flash, setFlash] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [signingOut, setSigningOut] = useState(false);
-  const request = useMemo(() => pageRequest(user.role, view), [user.role, view]);
+  const request = useMemo(() => pageRequest(user.role, view, pageOffset), [user.role, view, pageOffset]);
   const requestKey = `${user.role}:${view}:${request?.path ?? "unavailable"}:${refreshKey}`;
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     if (!request) {
       return () => { active = false; };
     }
 
-    void apiRequest<unknown>(request.path, request.options)
+    const options = { ...request.options, signal: controller.signal };
+    const loadPage = request.paginated
+      ? apiRequestPage<unknown>(request.path, options)
+      : apiRequest<unknown>(request.path, options);
+    void loadPage
       .then((result) => {
         if (active) setPageResult({ key: requestKey, data: result });
       })
@@ -501,11 +515,19 @@ function Workspace({ user, onSignOut }: { user: User; onSignOut: () => Promise<v
         if (active) setPageFailure({ key: requestKey, error: errorText(cause) });
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [request, requestKey]);
 
   function refresh() {
     setRefreshKey((key) => key + 1);
+  }
+
+  function navigateToView(nextView: View) {
+    setPageOffset(0);
+    setView(nextView);
   }
 
   async function mutate(path: string, options: RequestInit, successMessage: string): Promise<boolean> {
@@ -563,7 +585,7 @@ function Workspace({ user, onSignOut }: { user: User; onSignOut: () => Promise<v
               className={`nav-link${view === item.id ? " nav-link--active" : ""}`}
               aria-current={view === item.id ? "page" : undefined}
               onClick={() => {
-                setView(item.id);
+                navigateToView(item.id);
                 setMobileMenuOpen(false);
                 setFlash(null);
               }}
@@ -639,7 +661,8 @@ function Workspace({ user, onSignOut }: { user: User; onSignOut: () => Promise<v
               user={user}
               view={view}
               data={pageData}
-              navigate={setView}
+              navigate={navigateToView}
+              onPageChange={setPageOffset}
               mutate={mutate}
               setPendingAction={setPendingAction}
             />
@@ -734,6 +757,7 @@ function PageContent({
   view,
   data,
   navigate,
+  onPageChange,
   mutate,
   setPendingAction,
 }: {
@@ -741,6 +765,7 @@ function PageContent({
   view: View;
   data: unknown;
   navigate: (view: View) => void;
+  onPageChange: (offset: number) => void;
   mutate: (path: string, options: RequestInit, successMessage: string) => Promise<boolean>;
   setPendingAction: (action: PendingAction) => void;
 }) {
@@ -771,9 +796,9 @@ function PageContent({
           />
         );
       case "results":
-        return <ResultsView rows={asArray<Result>(data)} />;
+        return <ResultsView rows={asArray<Result>(data)} page={asPage<Result>(data)} onPageChange={onPageChange} />;
       case "attendance":
-        return <AttendanceView rows={asArray<Attendance>(data)} role="student" />;
+        return <AttendanceView rows={asArray<Attendance>(data)} role="student" page={asPage<Attendance>(data)} onPageChange={onPageChange} />;
       case "transcript":
         return <TranscriptView data={data as TranscriptData | null} />;
       case "fees":
@@ -782,6 +807,8 @@ function PageContent({
         return (
           <NotificationsView
             rows={asArray<Notification>(data)}
+            page={asPage<Notification>(data)}
+            onPageChange={onPageChange}
             onRead={(id) => void mutate(`/api/v1/notifications/read?id=${id}`, { method: "POST" }, "Notification marked as read.")}
             onReadAll={() => void mutate("/api/v1/notifications/read-all", { method: "POST" }, "All notifications marked as read.")}
           />
@@ -794,8 +821,8 @@ function PageContent({
   }
 
   if (user.role === "lecturer") {
-    if (view === "overview") return <LecturerOverview rows={asArray<Attendance>(data)} />;
-    if (view === "attendance") return <AttendanceView rows={asArray<Attendance>(data)} role="lecturer" />;
+    if (view === "overview") return <LecturerOverview rows={asArray<Attendance>(data)} page={asPage<Attendance>(data)} onPageChange={onPageChange} />;
+    if (view === "attendance") return <AttendanceView rows={asArray<Attendance>(data)} role="lecturer" page={asPage<Attendance>(data)} onPageChange={onPageChange} />;
     if (view === "results") {
       return <ResultWorkflow onSubmit={(decision, payload) => {
         const path = decision === "advance" ? "/api/v1/faculty/results/advance" : "/api/v1/faculty/results/reject";
@@ -882,7 +909,23 @@ interface TranscriptCourse {
 }
 
 function asArray<T>(value: unknown): T[] {
-  return Array.isArray(value) ? value as T[] : [];
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === "object" && "items" in value && Array.isArray(value.items)) {
+    return value.items as T[];
+  }
+  return [];
+}
+
+function asPage<T>(value: unknown): ApiPage<T> | undefined {
+  if (!value || typeof value !== "object" || !("items" in value)) return undefined;
+  const page = value as Partial<ApiPage<T>>;
+  if (
+    !Array.isArray(page.items)
+    || typeof page.limit !== "number"
+    || typeof page.offset !== "number"
+    || typeof page.hasMore !== "boolean"
+  ) return undefined;
+  return page as ApiPage<T>;
 }
 
 function StudentOverview({ data, onNavigate }: { data: StudentDashboard; onNavigate: (view: View) => void }) {
@@ -959,6 +1002,37 @@ function MetricCard({ label, value, note, tone }: { label: string; value: ReactN
 
 function PanelHeading({ title, action }: { title: string; action?: ReactNode }) {
   return <div className="panel-heading"><h2>{title}</h2>{action}</div>;
+}
+
+function ServerPageNavigation<T>({
+  page,
+  onPageChange,
+}: {
+  page: ApiPage<T>;
+  onPageChange: (offset: number) => void;
+}) {
+  const pageNumber = Math.floor(page.offset / page.limit) + 1;
+  return (
+    <div className="table-pagination" aria-label="Server pagination">
+      <span>Records page {pageNumber}</span>
+      <div>
+        <button
+          className="button button--small button--secondary"
+          onClick={() => onPageChange(Math.max(0, page.offset - page.limit))}
+          disabled={page.offset === 0}
+        >
+          Previous records
+        </button>
+        <button
+          className="button button--small button--secondary"
+          onClick={() => onPageChange(page.offset + page.limit)}
+          disabled={!page.hasMore}
+        >
+          More records
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function DataTable<T>({
@@ -1100,7 +1174,15 @@ function StudentCourses({
   );
 }
 
-function ResultsView({ rows }: { rows: Result[] }) {
+function ResultsView({
+  rows,
+  page,
+  onPageChange,
+}: {
+  rows: Result[];
+  page?: ApiPage<Result>;
+  onPageChange: (offset: number) => void;
+}) {
   const columns: Column<Result>[] = [
     { label: "Course", render: (row) => <strong>{row.course_code}</strong> },
     { label: "Session", render: (row) => row.session },
@@ -1112,12 +1194,23 @@ function ResultsView({ rows }: { rows: Result[] }) {
   return (
     <section className="panel">
       <PanelHeading title="Academic results" />
-      <DataTable rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.course_code} ${row.session} ${row.semester} ${row.grade}`} emptyTitle="No results available" emptyDetail="Published course results will appear here." caption="Academic results" />
+      <DataTable key={page?.offset ?? 0} rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.course_code} ${row.session} ${row.semester} ${row.grade}`} emptyTitle="No results available" emptyDetail="Published course results will appear here." caption="Academic results" />
+      {page && <ServerPageNavigation page={page} onPageChange={onPageChange} />}
     </section>
   );
 }
 
-function AttendanceView({ rows, role }: { rows: Attendance[]; role: "student" | "lecturer" }) {
+function AttendanceView({
+  rows,
+  role,
+  page,
+  onPageChange,
+}: {
+  rows: Attendance[];
+  role: "student" | "lecturer";
+  page?: ApiPage<Attendance>;
+  onPageChange: (offset: number) => void;
+}) {
   const columns: Column<Attendance>[] = [
     { label: "Course", render: (row) => <strong>{row.course_code}</strong> },
     ...(role === "lecturer" ? [{ label: "Student", render: (row: Attendance) => row.student_id } satisfies Column<Attendance>] : []),
@@ -1130,7 +1223,8 @@ function AttendanceView({ rows, role }: { rows: Attendance[]; role: "student" | 
       {role === "lecturer" && <div className="notice notice--info"><strong>Attendance records</strong><span>Course assignments and class lists are not yet exposed through the lecturer API. These are the attendance records associated with your account.</span></div>}
       <section className="panel">
         <PanelHeading title={role === "student" ? "Your attendance history" : "Recorded attendance"} />
-        <DataTable rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.course_code} ${row.student_id} ${row.status} ${row.session}`} emptyTitle="No attendance records" emptyDetail="Attendance records will appear here when they are available." caption="Attendance records" />
+        <DataTable key={page?.offset ?? 0} rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.course_code} ${row.student_id} ${row.status} ${row.session}`} emptyTitle="No attendance records" emptyDetail="Attendance records will appear here when they are available." caption="Attendance records" />
+        {page && <ServerPageNavigation page={page} onPageChange={onPageChange} />}
       </section>
     </div>
   );
@@ -1189,7 +1283,19 @@ function FeesView({ invoices }: { invoices: Invoice[] }) {
   );
 }
 
-function NotificationsView({ rows, onRead, onReadAll }: { rows: Notification[]; onRead: (id: number) => void; onReadAll: () => void }) {
+function NotificationsView({
+  rows,
+  page,
+  onPageChange,
+  onRead,
+  onReadAll,
+}: {
+  rows: Notification[];
+  page?: ApiPage<Notification>;
+  onPageChange: (offset: number) => void;
+  onRead: (id: number) => void;
+  onReadAll: () => void;
+}) {
   const unread = rows.filter((row) => !row.is_read).length;
   const columns: Column<Notification>[] = [
     { label: "Update", render: (row) => <div className="notification-cell"><strong>{row.title}</strong><span>{row.message}</span></div> },
@@ -1200,8 +1306,9 @@ function NotificationsView({ rows, onRead, onReadAll }: { rows: Notification[]; 
   ];
   return (
     <section className="panel">
-      <PanelHeading title="Your notifications" action={unread > 0 ? <button className="text-button" onClick={onReadAll}>Mark all read</button> : undefined} />
-      <DataTable rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.title} ${row.message} ${row.type}`} emptyTitle="You're all caught up" emptyDetail="Institution updates will appear here." caption="Notifications" />
+      <PanelHeading title="Your notifications" action={unread > 0 || page?.hasMore ? <button className="text-button" onClick={onReadAll}>Mark all read</button> : undefined} />
+      <DataTable key={page?.offset ?? 0} rows={rows} columns={columns} keyOf={(row) => String(row.id)} searchText={(row) => `${row.title} ${row.message} ${row.type}`} emptyTitle="You're all caught up" emptyDetail="Institution updates will appear here." caption="Notifications" />
+      {page && <ServerPageNavigation page={page} onPageChange={onPageChange} />}
     </section>
   );
 }
@@ -1245,18 +1352,26 @@ function SupportForm({ onSubmit }: { onSubmit: (payload: { category: string; sub
   );
 }
 
-function LecturerOverview({ rows }: { rows: Attendance[] }) {
+function LecturerOverview({
+  rows,
+  page,
+  onPageChange,
+}: {
+  rows: Attendance[];
+  page?: ApiPage<Attendance>;
+  onPageChange: (offset: number) => void;
+}) {
   const present = rows.filter((row) => row.status.toLowerCase() === "present").length;
   const attendanceRate = rows.length ? Math.round((present / rows.length) * 100) : 0;
   return (
     <div className="content-stack">
       <div className="metric-grid metric-grid--three">
-        <MetricCard label="Attendance records" value={rows.length} note="Recorded by your account" tone="blue" />
-        <MetricCard label="Marked present" value={present} note="From your recorded sessions" tone="green" />
-        <MetricCard label="Present share" value={`${attendanceRate}%`} note="Of records currently available" tone="violet" />
+        <MetricCard label="Attendance records" value={rows.length} note="On this records page" tone="blue" />
+        <MetricCard label="Marked present" value={present} note="On this records page" tone="green" />
+        <MetricCard label="Present share" value={`${attendanceRate}%`} note="Of records on this page" tone="violet" />
       </div>
       <div className="notice notice--info"><strong>Course workspace</strong><span>Course assignments and class lists are not yet exposed through the lecturer API. Attendance records are available below.</span></div>
-      <AttendanceView rows={rows.slice(0, 6)} role="lecturer" />
+      <AttendanceView rows={rows} role="lecturer" page={page} onPageChange={onPageChange} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -190,6 +191,99 @@ func (r *PostgresResultRepository) FindByCourse(institutionID int64, courseCode 
 	}
 
 	return results, nil
+}
+
+func (r *PostgresResultRepository) FindByStudentPage(
+	ctx context.Context,
+	institutionID int64,
+	studentID string,
+	page models.PageRequest,
+) (models.PageResult[models.Result], error) {
+	return r.findPage(ctx, institutionID, "student_id", studentID, page)
+}
+
+func (r *PostgresResultRepository) FindByCoursePage(
+	ctx context.Context,
+	institutionID int64,
+	courseCode string,
+	page models.PageRequest,
+) (models.PageResult[models.Result], error) {
+	return r.findPage(ctx, institutionID, "course_code", courseCode, page)
+}
+
+func (r *PostgresResultRepository) findPage(
+	ctx context.Context,
+	institutionID int64,
+	filterColumn string,
+	filterValue string,
+	page models.PageRequest,
+) (models.PageResult[models.Result], error) {
+	if err := page.Validate(); err != nil {
+		return models.PageResult[models.Result]{}, err
+	}
+
+	query := fmt.Sprintf(`
+		SELECT
+			id,
+			institution_id,
+			student_id,
+			course_code,
+			session,
+			semester,
+			score,
+			grade,
+			grade_point,
+			credit_units,
+			approved,
+			approved_by,
+			created_at,
+			updated_at
+		FROM results
+		WHERE institution_id = $1 AND %s = $2
+		ORDER BY session DESC, semester, id DESC
+		LIMIT $3 OFFSET $4`,
+		filterColumn,
+	)
+	rows, err := r.db.QueryContext(ctx, query, institutionID, filterValue, page.Limit+1, page.Offset)
+	if err != nil {
+		return models.PageResult[models.Result]{}, fmt.Errorf("list result page: %w", err)
+	}
+	defer rows.Close()
+
+	results := make([]models.Result, 0, page.Limit+1)
+	for rows.Next() {
+		var result models.Result
+		if err := rows.Scan(
+			&result.ID,
+			&result.InstitutionID,
+			&result.StudentID,
+			&result.CourseCode,
+			&result.Session,
+			&result.Semester,
+			&result.Score,
+			&result.Grade,
+			&result.GradePoint,
+			&result.CreditUnits,
+			&result.Approved,
+			&result.ApprovedBy,
+			&result.CreatedAt,
+			&result.UpdatedAt,
+		); err != nil {
+			return models.PageResult[models.Result]{}, fmt.Errorf("scan result page: %w", err)
+		}
+		results = append(results, result)
+	}
+	if err := rows.Err(); err != nil {
+		return models.PageResult[models.Result]{}, fmt.Errorf("iterate result page: %w", err)
+	}
+
+	hasMore := len(results) > page.Limit
+	if hasMore {
+		results = results[:page.Limit]
+	}
+	return models.PageResult[models.Result]{
+		Items: results, Limit: page.Limit, Offset: page.Offset, HasMore: hasMore,
+	}, nil
 }
 
 // Update modifies an existing result.

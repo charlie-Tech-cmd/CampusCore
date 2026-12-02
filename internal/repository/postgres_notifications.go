@@ -556,6 +556,70 @@ func (r *PostgresNotificationRepository) FindByUser(
 	return notifications, nil
 }
 
+func (r *PostgresNotificationRepository) FindByUserPage(
+	ctx context.Context,
+	institutionID int64,
+	userID string,
+	page models.PageRequest,
+) (models.PageResult[models.Notification], error) {
+	if err := page.Validate(); err != nil {
+		return models.PageResult[models.Notification]{}, err
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			id,
+			institution_id,
+			user_id,
+			title,
+			message,
+			type,
+			is_read,
+			created_at
+		FROM notifications
+		WHERE institution_id = $1 AND user_id = $2
+		ORDER BY created_at DESC, id DESC
+		LIMIT $3 OFFSET $4`,
+		institutionID,
+		userID,
+		page.Limit+1,
+		page.Offset,
+	)
+	if err != nil {
+		return models.PageResult[models.Notification]{}, fmt.Errorf("list notification page: %w", err)
+	}
+	defer rows.Close()
+
+	notifications := make([]models.Notification, 0, page.Limit+1)
+	for rows.Next() {
+		var notification models.Notification
+		if err := rows.Scan(
+			&notification.ID,
+			&notification.InstitutionID,
+			&notification.UserID,
+			&notification.Title,
+			&notification.Message,
+			&notification.Type,
+			&notification.IsRead,
+			&notification.CreatedAt,
+		); err != nil {
+			return models.PageResult[models.Notification]{}, fmt.Errorf("scan notification page: %w", err)
+		}
+		notifications = append(notifications, notification)
+	}
+	if err := rows.Err(); err != nil {
+		return models.PageResult[models.Notification]{}, fmt.Errorf("iterate notification page: %w", err)
+	}
+
+	hasMore := len(notifications) > page.Limit
+	if hasMore {
+		notifications = notifications[:page.Limit]
+	}
+	return models.PageResult[models.Notification]{
+		Items: notifications, Limit: page.Limit, Offset: page.Offset, HasMore: hasMore,
+	}, nil
+}
+
 // MarkAsRead marks a notification as read.
 func (r *PostgresNotificationRepository) MarkAsRead(institutionID int64, userID string, id int) error {
 

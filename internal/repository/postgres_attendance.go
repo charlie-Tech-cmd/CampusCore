@@ -1,10 +1,12 @@
 package repository
 
 import (
-	"campuscore/internal/models"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"campuscore/internal/models"
 )
 
 type PostgresAttendanceRepository struct {
@@ -323,6 +325,118 @@ func (r *PostgresAttendanceRepository) GetByLecturer(
 	}
 
 	return records, rows.Err()
+}
+
+func (r *PostgresAttendanceRepository) ListAllPage(
+	ctx context.Context,
+	institutionID int64,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return r.listPage(ctx, institutionID, "", nil, page)
+}
+
+func (r *PostgresAttendanceRepository) ListByStudentPage(
+	ctx context.Context,
+	institutionID int64,
+	studentID string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return r.listPage(ctx, institutionID, " AND student_id = $2", studentID, page)
+}
+
+func (r *PostgresAttendanceRepository) ListByCoursePage(
+	ctx context.Context,
+	institutionID int64,
+	courseCode string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return r.listPage(ctx, institutionID, " AND course_code = $2", courseCode, page)
+}
+
+func (r *PostgresAttendanceRepository) ListByLecturerPage(
+	ctx context.Context,
+	institutionID int64,
+	lecturerID string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return r.listPage(ctx, institutionID, " AND lecturer_id = $2", lecturerID, page)
+}
+
+func (r *PostgresAttendanceRepository) listPage(
+	ctx context.Context,
+	institutionID int64,
+	filter string,
+	filterValue any,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	if err := page.Validate(); err != nil {
+		return models.PageResult[models.Attendance]{}, err
+	}
+
+	args := []any{institutionID}
+	if filter != "" {
+		args = append(args, filterValue)
+	}
+	limitPosition := len(args) + 1
+	offsetPosition := len(args) + 2
+	args = append(args, page.Limit+1, page.Offset)
+
+	query := fmt.Sprintf(`
+		SELECT
+			id,
+			institution_id,
+			student_id,
+			course_code,
+			lecturer_id,
+			session,
+			semester,
+			class_date,
+			status,
+			marked_at
+		FROM attendance
+		WHERE institution_id = $1%s
+		ORDER BY class_date DESC, id DESC
+		LIMIT $%d OFFSET $%d`,
+		filter,
+		limitPosition,
+		offsetPosition,
+	)
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return models.PageResult[models.Attendance]{}, fmt.Errorf("list attendance page: %w", err)
+	}
+	defer rows.Close()
+
+	records := make([]models.Attendance, 0, page.Limit+1)
+	for rows.Next() {
+		var record models.Attendance
+		if err := rows.Scan(
+			&record.ID,
+			&record.InstitutionID,
+			&record.StudentID,
+			&record.CourseCode,
+			&record.LecturerID,
+			&record.Session,
+			&record.Semester,
+			&record.ClassDate,
+			&record.Status,
+			&record.MarkedAt,
+		); err != nil {
+			return models.PageResult[models.Attendance]{}, fmt.Errorf("scan attendance page: %w", err)
+		}
+		records = append(records, record)
+	}
+	if err := rows.Err(); err != nil {
+		return models.PageResult[models.Attendance]{}, fmt.Errorf("iterate attendance page: %w", err)
+	}
+
+	hasMore := len(records) > page.Limit
+	if hasMore {
+		records = records[:page.Limit]
+	}
+	return models.PageResult[models.Attendance]{
+		Items: records, Limit: page.Limit, Offset: page.Offset, HasMore: hasMore,
+	}, nil
 }
 
 // Delete removes an attendance record.

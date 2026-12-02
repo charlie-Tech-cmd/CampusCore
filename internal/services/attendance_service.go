@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -87,6 +88,41 @@ func (s *AttendanceService) ListLecturerAttendance(
 ) ([]models.Attendance, error) {
 
 	return s.attendance.GetByLecturer(institutionID, lecturerID)
+}
+
+func (s *AttendanceService) ListAttendancePage(
+	ctx context.Context,
+	institutionID int64,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return s.attendance.ListAllPage(ctx, institutionID, page)
+}
+
+func (s *AttendanceService) ListStudentAttendancePage(
+	ctx context.Context,
+	institutionID int64,
+	studentID string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return s.attendance.ListByStudentPage(ctx, institutionID, studentID, page)
+}
+
+func (s *AttendanceService) ListCourseAttendancePage(
+	ctx context.Context,
+	institutionID int64,
+	courseCode string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return s.attendance.ListByCoursePage(ctx, institutionID, courseCode, page)
+}
+
+func (s *AttendanceService) ListLecturerAttendancePage(
+	ctx context.Context,
+	institutionID int64,
+	lecturerID string,
+	page models.PageRequest,
+) (models.PageResult[models.Attendance], error) {
+	return s.attendance.ListByLecturerPage(ctx, institutionID, lecturerID, page)
 }
 
 // UpdateAttendance updates an attendance record.

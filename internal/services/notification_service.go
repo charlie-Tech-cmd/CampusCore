@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -220,6 +221,18 @@ func (s *NotificationService) ListForUser(institutionID int64, userID string) ([
 		return nil, errors.New("institution and user are required")
 	}
 	return s.repo.FindByUser(institutionID, userID)
+}
+
+func (s *NotificationService) ListForUserPage(
+	ctx context.Context,
+	institutionID int64,
+	userID string,
+	page models.PageRequest,
+) (models.PageResult[models.Notification], error) {
+	if institutionID <= 0 || strings.TrimSpace(userID) == "" {
+		return models.PageResult[models.Notification]{}, errors.New("institution and user are required")
+	}
+	return s.repo.FindByUserPage(ctx, institutionID, userID, page)
 }
 
 func (s *NotificationService) MarkAsRead(institutionID int64, userID string, id int) error {

@@ -18,14 +18,15 @@ func validConfigForValidationTests() *Config {
 			ShutdownTimeout: 30 * time.Second,
 		},
 		Database: DatabaseConfig{
-			Host:         "localhost",
-			Port:         "5432",
-			User:         "campuscore",
-			Password:     "test-password",
-			Name:         "campuscore_test",
-			SSLMode:      "disable",
-			MaxOpenConns: 10,
-			MaxIdleConns: 5,
+			Host:           "localhost",
+			Port:           "5432",
+			User:           "campuscore",
+			Password:       "test-password",
+			Name:           "campuscore_test",
+			SSLMode:        "disable",
+			ConnectTimeout: 10 * time.Second,
+			MaxOpenConns:   10,
+			MaxIdleConns:   5,
 		},
 		Auth: AuthConfig{
 			JWTSecret:          "test-secret-with-at-least-32-bytes",
@@ -105,6 +106,15 @@ func TestValidateProductionRequiresTLSAndSecureCookies(t *testing.T) {
 				t.Fatalf("Validate() error = %v, want it to contain %q", err, tt.wantErrText)
 			}
 		})
+	}
+}
+
+func TestValidateRequiresPositiveDatabaseConnectTimeout(t *testing.T) {
+	cfg := validConfigForValidationTests()
+	cfg.Database.ConnectTimeout = 0
+
+	if err := Validate(cfg); err == nil || !strings.Contains(err.Error(), "database connect timeout") {
+		t.Fatalf("expected database connect timeout validation error, got %v", err)
 	}
 }
 
