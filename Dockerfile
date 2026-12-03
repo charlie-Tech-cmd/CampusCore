@@ -49,7 +49,7 @@ EXPOSE 8080
 
 # Report readiness only when the application can reach PostgreSQL.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
-    CMD-SHELL if [ -n "$TLS_CERT_FILE" ]; then wget --no-check-certificate -q -O /dev/null "https://127.0.0.1:${PORT:-${SERVER_PORT:-8080}}/readyz"; else wget -q -O /dev/null "http://127.0.0.1:${PORT:-${SERVER_PORT:-8080}}/readyz"; fi
+    CMD if [ -n "$TLS_CERT_FILE" ]; then wget --no-check-certificate -q -O /dev/null "https://127.0.0.1:${PORT:-${SERVER_PORT:-8080}}/readyz"; else wget -q -O /dev/null "http://127.0.0.1:${PORT:-${SERVER_PORT:-8080}}/readyz"; fi
 
 # Start the application
 ENTRYPOINT ["./campuscore"]
