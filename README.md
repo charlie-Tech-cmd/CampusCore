@@ -2,7 +2,9 @@
 
 CampusCore is a modular School Management System (SMS) backend built with Go for higher education institutions. It follows a layered architecture with clear separation of concerns, making the codebase scalable, maintainable, and easy to extend.
 
- **Status:** Under active development. Core authentication, academic, and infrastructure modules are implemented, with additional administrative services and frontend applications planned.
+**Status:** Under active development. Core identity, academic, payment,
+notification, and portal foundations exist, but several institutional
+workflows still require implementation and end-to-end verification.
 
 ---
 
@@ -35,14 +37,15 @@ CampusCore is a modular School Management System (SMS) backend built with Go for
 - Environment-based configuration
 - GitHub Actions continuous integration
 
-### In Progess
+### Partially implemented or planned
 
-- Payment and financial management
-- Clearance workflow
+- Fee schedules, invoices/ledgers, reconciliation, and complete financial reporting
+- Graduation and degree-audit workflows
+- Clearance and hostel workflows
 - Library management
-- Hostel management
-- Real-time notifications
-- Student, Lecturer, and Admin frontend applications
+- Public document verification
+- Librarian and additional lecturer/finance portal workflows
+- Advanced analytics and optional AI-assisted capabilities
 
 ---
 
@@ -319,16 +322,8 @@ go fmt ./...
 
 ## Roadmap
 
-- [ ] Payment & Financial Management
-- [ ] Clearance Management
-- [ ] Library Management
-- [ ] Hostel Management
-- [ ] Real-time Notifications
-- [ ] Swagger / OpenAPI Documentation
-- [ ] Continuous Deployment (CD)
-- [ ] Student Portal
-- [ ] Lecturer Portal
-- [ ] Admin Dashboard
+See the [prioritized development roadmap](./docs/development-roadmap.md) for
+phase status, dependencies, milestone priorities, and verification gates.
 
 ---
 
