@@ -100,6 +100,25 @@ func TestStudentProfileRouteRequiresAuthentication(t *testing.T) {
 	}
 }
 
+func TestCookieSessionCannotAccessAttendanceFromAnotherInstitution(t *testing.T) {
+	router, sessions := securityTestRouter(t)
+	token, err := sessions.CreateSession("student-1", "student", 1)
+	if err != nil {
+		t.Fatalf("create test session: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/attendance/get?id=42", nil)
+	req = req.WithContext(tenant.WithInstitutionID(req.Context(), 2))
+	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	rec := httptest.NewRecorder()
+
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+	}
+}
+
 func TestStudentCourseRoutesRequireAuthentication(t *testing.T) {
 	router, _ := securityTestRouter(t)
 	tests := []struct {

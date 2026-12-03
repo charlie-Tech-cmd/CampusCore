@@ -11,8 +11,11 @@ import (
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
+	"campuscore/internal/repository"
 	"campuscore/internal/services"
 	"campuscore/internal/tenant"
+
+	"github.com/DATA-DOG/go-sqlmock"
 )
 
 type attendanceRepositorySpy struct {
@@ -161,6 +164,43 @@ func TestGetAttendance_RejectsAnotherStudentsRecord(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected status %d, got %d; body: %s",
 			http.StatusForbidden, rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetAttendanceDoesNotExposeRecordByIDFromAnotherInstitution(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("create SQL mock: %v", err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery(`SELECT[\s\S]+FROM attendance\s+WHERE institution_id = \$1 AND id = \$2\s+LIMIT 1;`).
+		WithArgs(int64(2), 42).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "institution_id", "student_id", "course_code", "lecturer_id",
+			"session", "semester", "class_date", "status", "marked_at",
+		}))
+
+	handler := NewAttendanceHandler(services.NewAttendanceService(
+		repository.NewPostgresAttendanceRepository(db),
+	))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/attendance/get?id=42", nil)
+	ctx := context.WithValue(
+		req.Context(),
+		middleware.UserContextKey,
+		&auth.Session{UserID: "STU001", Role: "student", InstitutionID: 2},
+	)
+	req = req.WithContext(tenant.WithInstitutionID(ctx, 2))
+	rec := httptest.NewRecorder()
+
+	handler.GetAttendance(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected status %d, got %d; body: %s",
+			http.StatusNotFound, rec.Code, rec.Body.String())
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("attendance lookup did not use the expected tenant scope: %v", err)
 	}
 }
 
