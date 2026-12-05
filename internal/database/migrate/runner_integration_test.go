@@ -1,12 +1,12 @@
 package migrate
 
 import (
+	"context"
 	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -16,12 +16,10 @@ func TestRunAppliesAllMigrationsToCleanDatabase(t *testing.T) {
 	if databaseURL == "" {
 		t.Skip("CAMPUSCORE_MIGRATION_TEST_DATABASE_URL is not set")
 	}
-	parsedURL, err := url.Parse(databaseURL)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	if !strings.HasSuffix(parsedURL.Path, "_migration_test") {
-		t.Fatalf("refusing to migrate a database not suffixed _migration_test: %q", parsedURL.Path)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := preflightMigrationTestDatabase(ctx, databaseURL); err != nil {
+		t.Fatalf("migration test database preflight failed: %v", err)
 	}
 
 	packageDir, err := os.Getwd()
@@ -43,24 +41,24 @@ func TestRunAppliesAllMigrationsToCleanDatabase(t *testing.T) {
 	})
 
 	if err := Run(databaseURL); err != nil {
-		t.Fatalf("apply migrations: %v", err)
+		t.Fatal("apply test database migrations failed")
 	}
 
 	db, err := sql.Open("postgres", databaseURL)
 	if err != nil {
-		t.Fatalf("open test database: %v", err)
+		t.Fatal("could not open migration test database")
 	}
 	defer db.Close()
 
 	var exists bool
 	if err := db.QueryRow(`SELECT to_regclass('revoked_sessions') IS NOT NULL`).Scan(&exists); err != nil {
-		t.Fatalf("check final migration table: %v", err)
+		t.Fatal("could not verify final migration table")
 	}
 	if !exists {
 		t.Fatal("expected revoked_sessions table after all migrations")
 	}
 
 	if err := Run(databaseURL); err != nil {
-		t.Fatalf("rerun migrations: %v", err)
+		t.Fatal("rerunning test database migrations failed")
 	}
 }
