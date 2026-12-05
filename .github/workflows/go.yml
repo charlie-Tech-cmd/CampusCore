@@ -16,6 +16,7 @@ jobs:
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       CAMPUSCORE_MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/campuscore_migration_test?sslmode=disable
+      CAMPUSCORE_PROFILE_TEST_DATABASE: campuscore_profile_migration_test
     services:
       postgres:
         image: postgres:16
@@ -44,6 +45,14 @@ jobs:
 
       - name: Download dependencies
         run: go mod download
+
+      - name: Create profile integration database
+        run: docker exec "${{ job.services.postgres.id }}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE campuscore_profile_migration_test;'
+
+      - name: Prepare profile integration database
+        run: |
+          profile_test_url="${CAMPUSCORE_MIGRATION_TEST_DATABASE_URL/campuscore_migration_test/campuscore_profile_migration_test}"
+          CAMPUSCORE_MIGRATION_TEST_DATABASE_URL="$profile_test_url" go test -count=1 -v ./internal/database/migrate
 
       - name: Check Go formatting
         run: |
