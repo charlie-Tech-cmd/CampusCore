@@ -1,13 +1,16 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 
 	"campuscore/internal/middleware"
+	"campuscore/internal/models"
 	"campuscore/internal/payments"
 	"campuscore/internal/services"
 )
@@ -16,6 +19,16 @@ import (
 type PaymentHandler struct {
 	paymentService PaymentService
 	gatewayService PaymentGatewayService
+	students       paymentStudentLookup
+	invoices       paymentInvoiceLookup
+}
+
+type paymentStudentLookup interface {
+	GetProfile(institutionID int64, id string) (*models.User, error)
+}
+
+type paymentInvoiceLookup interface {
+	FindInvoiceByNumber(institutionID int64, invoiceNumber string) (*models.Invoice, error)
 }
 
 // NewPaymentHandler creates a PaymentHandler.
@@ -27,6 +40,21 @@ func NewPaymentHandler(paymentService PaymentService, gatewayServices ...Payment
 		handler.gatewayService = gatewayServices[0]
 	}
 	return handler
+}
+
+// NewPaymentHandlerWithOwnership creates a payment handler with tenant-scoped ownership lookups.
+func NewPaymentHandlerWithOwnership(
+	paymentService PaymentService,
+	gatewayService PaymentGatewayService,
+	students paymentStudentLookup,
+	invoices paymentInvoiceLookup,
+) *PaymentHandler {
+	return &PaymentHandler{
+		paymentService: paymentService,
+		gatewayService: gatewayService,
+		students:       students,
+		invoices:       invoices,
+	}
 }
 
 // PaymentRequest represents a payment request.
@@ -108,6 +136,55 @@ func (h *PaymentHandler) Initialize(w http.ResponseWriter, r *http.Request) {
 	}
 	if middleware.CurrentUserRole(r) == "student" {
 		req.StudentID = middleware.CurrentUserID(r)
+	}
+	if h.students == nil {
+		http.Error(w, `{"error":"payment ownership validation is unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
+	student, err := h.students.GetProfile(institutionID, req.StudentID)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("payment student ownership lookup failed: %v", err)
+			http.Error(w, `{"error":"payment ownership validation is unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		http.Error(w, `{"error":"student is not available in this institution"}`, http.StatusBadRequest)
+		return
+	}
+	if student == nil || student.ID != req.StudentID ||
+		student.InstitutionID != institutionID || student.Role != models.RoleStudent {
+		http.Error(w, `{"error":"student is not available in this institution"}`, http.StatusBadRequest)
+		return
+	}
+	if invoiceNumber := strings.TrimSpace(req.InvoiceNumber); invoiceNumber != "" {
+		if h.invoices == nil {
+			http.Error(w, `{"error":"invoice ownership validation is unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		invoice, err := h.invoices.FindInvoiceByNumber(institutionID, invoiceNumber)
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				log.Printf("payment invoice ownership lookup failed: %v", err)
+				http.Error(w, `{"error":"invoice ownership validation is unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
+			http.Error(w, `{"error":"invoice is not available for this student and institution"}`, http.StatusBadRequest)
+			return
+		}
+		if invoice == nil || invoice.InstitutionID != institutionID ||
+			!strings.EqualFold(invoice.OwnerType, "student") ||
+			strings.TrimSpace(invoice.OwnerID) != strings.TrimSpace(req.StudentID) {
+			http.Error(w, `{"error":"invoice is not available for this student and institution"}`, http.StatusBadRequest)
+			return
+		}
+	}
+	if strings.TrimSpace(req.IdempotencyKey) == "" {
+		http.Error(w, `{"error":"idempotency_key is required"}`, http.StatusBadRequest)
+		return
+	}
+	if req.AmountMinor <= 0 {
+		http.Error(w, `{"error":"payment amount must be greater than zero"}`, http.StatusBadRequest)
+		return
 	}
 	result, err := h.gatewayService.Initialize(
 		r.Context(),

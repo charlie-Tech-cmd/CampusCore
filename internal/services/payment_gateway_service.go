@@ -156,6 +156,32 @@ func (s *PaymentGatewayService) TestConnection(institutionID int64) error {
 	return provider.CheckAvailability(ctx, credentials)
 }
 
+func validateExistingPaymentAttempt(
+	existing *models.PaymentAttempt,
+	institutionID int64,
+	studentID, invoiceNumber string,
+	amountMinor int64,
+	currency, feeType, session string,
+) error {
+	if existing == nil {
+		return errors.New("existing payment attempt is required")
+	}
+	if existing.InstitutionID != institutionID {
+		return errors.New("idempotency key belongs to another institution")
+	}
+	if strings.TrimSpace(existing.StudentID) != strings.TrimSpace(studentID) {
+		return errors.New("idempotency key belongs to another student")
+	}
+	if strings.TrimSpace(existing.InvoiceNumber) != strings.TrimSpace(invoiceNumber) ||
+		existing.AmountMinor != amountMinor ||
+		!strings.EqualFold(strings.TrimSpace(existing.Currency), strings.TrimSpace(currency)) ||
+		!strings.EqualFold(strings.TrimSpace(existing.FeeType), strings.TrimSpace(feeType)) ||
+		strings.TrimSpace(existing.Session) != strings.TrimSpace(session) {
+		return errors.New("idempotency key conflicts with existing payment attempt")
+	}
+	return nil
+}
+
 func (s *PaymentGatewayService) Initialize(
 	ctx context.Context,
 	institutionID int64,
@@ -169,6 +195,9 @@ func (s *PaymentGatewayService) Initialize(
 		return nil, errors.New("idempotency key is required")
 	}
 	if existing, err := s.repo.FindAttemptByIdempotency(ctx, institutionID, idempotencyKey); err == nil {
+		if err := validateExistingPaymentAttempt(existing, institutionID, studentID, invoiceNumber, amountMinor, currency, feeType, session); err != nil {
+			return nil, err
+		}
 		return &PaymentInitialization{
 			Reference:      existing.Reference,
 			IdempotencyKey: existing.IdempotencyKey,

@@ -183,9 +183,11 @@ func newServer(
 		governanceService,
 	)
 
-	paymentHandler := api.NewPaymentHandler(
+	paymentHandler := api.NewPaymentHandlerWithOwnership(
 		paymentService,
 		paymentGatewayService,
+		userRepo,
+		billingRepo,
 	)
 	notificationHandler := api.NewNotificationHandler(notificationService)
 

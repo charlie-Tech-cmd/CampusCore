@@ -62,6 +62,15 @@ listed above bypass tenant resolution. See
 | [`internal/api/attendance_handler_test.go`](../internal/api/attendance_handler_test.go) | Selected attendance ownership cases, including own-record access and a lecturer outside their own records. | All attendance filters, write paths, and institution-tampering cases. |
 | Handler, service, and repository tests across [`internal/api/`](../internal/api/), [`internal/services/`](../internal/services/), and [`internal/repository/`](../internal/repository/) | Domain-specific behavior for the tested cases. | Full production workflows merely because a unit or SQL-mock test exists. Record each test against the workflow it proves. |
 
+### Focused payment and profile matrix
+
+| Endpoint | Verified cases | Policy or remaining limitation |
+|---|---|---|
+| `POST /api/v1/payments/initialize` | Missing authentication, expired/revoked access, cross-tenant session, client-supplied institution ID, student identity binding, tenant-scoped student lookup, cross-tenant invoice rejection, missing/invalid data, provider failure, and unsupported method. | Route policy remains authenticated-only. Non-student authenticated roles can initialize for a student in the resolved institution; the endpoint does not authorize cross-institution records. Idempotency replay and cross-student key reuse are additionally covered at the payment service/repository boundary. |
+| `POST /api/v1/payments` verification | Invalid reference and a reference used under another institution. | Tests compose route/middleware context with a verifier stub; provider/database verification remains covered separately by service/repository tests. |
+| `GET/PUT /students/profile` | Authentication, expired/revoked access, tenant mismatch, authenticated own-ID lookup/update, identifier and role-field tampering, malformed update data, and unsupported method. | This compatibility route allows any authenticated role but always binds the operation to the authenticated user. |
+| `GET /api/v1/student/profile` | Wrong role and unsupported role rejected. | Full valid-response test for this separate student handler remains outside this focused matrix. |
+
 ## Gaps to close
 
 1. Add a machine-reviewable test mapping for each sensitive route, including

@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"campuscore/internal/api"
 	"campuscore/internal/auth"
@@ -15,6 +18,8 @@ import (
 	"campuscore/internal/payments"
 	"campuscore/internal/services"
 	"campuscore/internal/tenant"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func securityTestRouter(t *testing.T) (*http.ServeMux, *auth.SessionManager) {
@@ -227,7 +232,7 @@ func (r *fullRouterUserRepository) GetProfile(institutionID int64, id string) (*
 	if r.getProfileFunc != nil {
 		return r.getProfileFunc(institutionID, id)
 	}
-	return &models.User{ID: id, InstitutionID: institutionID}, nil
+	return &models.User{ID: id, InstitutionID: institutionID, Role: models.RoleStudent}, nil
 }
 func (r *fullRouterUserRepository) UpdateProfile(user *models.User) error {
 	if r.updateProfileFunc != nil {
@@ -236,6 +241,15 @@ func (r *fullRouterUserRepository) UpdateProfile(user *models.User) error {
 	return nil
 }
 func (r *fullRouterUserRepository) UpdateLastLogin(int64, string) error { return nil }
+
+type fullRouterInvoiceLookup struct {
+	invoice *models.Invoice
+	err     error
+}
+
+func (l *fullRouterInvoiceLookup) FindInvoiceByNumber(int64, string) (*models.Invoice, error) {
+	return l.invoice, l.err
+}
 
 type fullRouterPaymentGateway struct {
 	initialize func(context.Context, int64, string, string, string, string, string, string, string, string, int64) (*services.PaymentInitialization, error)
@@ -262,18 +276,29 @@ func (g *fullRouterPaymentGateway) Refund(context.Context, int64, string, int64,
 	return nil
 }
 
-type fullRouterPaymentService struct{}
+type fullRouterPaymentService struct {
+	processPayment func(context.Context, string) error
+}
 
-func (s *fullRouterPaymentService) ProcessPayment(context.Context, string) error { return nil }
+func (s *fullRouterPaymentService) ProcessPayment(ctx context.Context, reference string) error {
+	if s.processPayment != nil {
+		return s.processPayment(ctx, reference)
+	}
+	return nil
+}
 
-func composedSecurityServer(t *testing.T, institutionLookup *fullRouterInstitutionLookup, userRepo *fullRouterUserRepository, gateway *fullRouterPaymentGateway) (http.Handler, *auth.SessionManager) {
+func composedSecurityServer(t *testing.T, institutionLookup *fullRouterInstitutionLookup, userRepo *fullRouterUserRepository, gateway *fullRouterPaymentGateway, invoices *fullRouterInvoiceLookup, paymentServices ...*fullRouterPaymentService) (http.Handler, *auth.SessionManager, auth.SessionRevocationStore) {
 	t.Helper()
 	sessionManager := auth.NewSessionManager()
 	revocations := auth.NewMemorySessionRevocationStore()
 	authGatekeeper := middleware.NewAuthGatekeeper(sessionManager, revocations)
 	userService := services.NewUserService(userRepo)
 	userHandler := api.NewUserHandler(userService)
-	paymentHandler := api.NewPaymentHandler(&fullRouterPaymentService{}, gateway)
+	paymentService := &fullRouterPaymentService{}
+	if len(paymentServices) > 0 {
+		paymentService = paymentServices[0]
+	}
+	paymentHandler := api.NewPaymentHandlerWithOwnership(paymentService, gateway, userRepo, invoices)
 
 	router := registerRoutes(
 		authGatekeeper,
@@ -302,25 +327,99 @@ func composedSecurityServer(t *testing.T, institutionLookup *fullRouterInstituti
 		"campuscore-demo-university",
 		"development",
 	)
-	return tenantMiddleware.Resolve(router), sessionManager
+	return tenantMiddleware.Resolve(router), sessionManager, revocations
 }
 
 func TestFullRouterPaymentInitializationSecurity(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret-for-full-router-profile")
 	lookup := &fullRouterInstitutionLookup{ids: map[string]int64{"north-campus": 1, "south-campus": 2}}
 	var initializedInstitution int64
 	var initializedStudent string
+	initializeCalls := 0
 	gateway := &fullRouterPaymentGateway{
 		initialize: func(_ context.Context, institutionID int64, studentID, invoiceNumber, feeType, session, currency, idempotencyKey, email, callbackURL string, amountMinor int64) (*services.PaymentInitialization, error) {
+			initializeCalls++
 			initializedInstitution = institutionID
 			initializedStudent = studentID
 			return &services.PaymentInitialization{Reference: "PAY-TEST", Status: "initializing"}, nil
 		},
 	}
-	server, sessions := composedSecurityServer(t, lookup, &fullRouterUserRepository{}, gateway)
+	paymentService := &fullRouterPaymentService{
+		processPayment: func(ctx context.Context, reference string) error {
+			institutionID, ok := tenant.InstitutionID(ctx)
+			if !ok {
+				return errors.New("institution context is required")
+			}
+			if reference == "BAD-REFERENCE" {
+				return errors.New("payment reference was not initialized by this institution")
+			}
+			if reference == "PAY-NORTH" && institutionID != 1 {
+				return errors.New("payment reference was not initialized by this institution")
+			}
+			return nil
+		},
+	}
+	userRepo := &fullRouterUserRepository{
+		getProfileFunc: func(institutionID int64, id string) (*models.User, error) {
+			if id == "STU-SOUTH" && institutionID == 1 {
+				return nil, sql.ErrNoRows
+			}
+			return &models.User{ID: id, InstitutionID: institutionID, Role: models.RoleStudent}, nil
+		},
+	}
+	invoiceLookup := &fullRouterInvoiceLookup{}
+	server, sessions, revocations := composedSecurityServer(t, lookup, userRepo, gateway, invoiceLookup, paymentService)
 
 	t.Run("requires authentication", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU-OTHER","amount_minor":100}`))
 		req.Host = "north-campus.campuscore.test"
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+		}
+	})
+
+	t.Run("rejects revoked session", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := revocations.RevokeSession(context.Background(), token, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","amount_minor":100,"idempotency_key":"idem-revoked"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+		}
+	})
+
+	t.Run("rejects expired access token", func(t *testing.T) {
+		now := time.Now()
+		claims := auth.Claims{
+			UserID:        "STU001",
+			Role:          "student",
+			InstitutionID: 1,
+			TokenType:     auth.AccessTokenType,
+			RegisteredClaims: jwt.RegisteredClaims{
+				Issuer:    "CampusCore",
+				ID:        "expired-session",
+				IssuedAt:  jwt.NewNumericDate(now.Add(-time.Hour)),
+				NotBefore: jwt.NewNumericDate(now.Add(-time.Hour)),
+				ExpiresAt: jwt.NewNumericDate(now.Add(-time.Minute)),
+			},
+		}
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("test-secret-for-full-router-profile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","amount_minor":100,"idempotency_key":"idem-expired"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
@@ -340,6 +439,28 @@ func TestFullRouterPaymentInitializationSecurity(t *testing.T) {
 		server.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+		}
+	})
+
+	t.Run("rejects missing and invalid request data", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, body := range []string{
+			`{}`,
+			`{"student_id":"STU001","amount_minor":0,"idempotency_key":"idem-zero"}`,
+			`{"student_id":"STU001","amount_minor":100}`,
+			`not-json`,
+		} {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(body))
+			req.Host = "north-campus.campuscore.test"
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("body %q: expected status %d, got %d", body, http.StatusBadRequest, rec.Code)
+			}
 		}
 	})
 
@@ -382,6 +503,135 @@ func TestFullRouterPaymentInitializationSecurity(t *testing.T) {
 		}
 	})
 
+	t.Run("rejects student from another institution before provider call", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR001", "bursar", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		callsBefore := initializeCalls
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU-SOUTH","amount_minor":100,"idempotency_key":"idem-cross-student"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
+		}
+		if initializeCalls != callsBefore {
+			t.Fatal("provider was called for a student outside the institution")
+		}
+	})
+
+	t.Run("rejects invoice from another institution or student", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR001", "bursar", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, invoice := range []*models.Invoice{
+			{InstitutionID: 2, InvoiceNumber: "INV-SOUTH", OwnerID: "STU001", OwnerType: "student"},
+			{InstitutionID: 1, InvoiceNumber: "INV-OTHER", OwnerID: "STU002", OwnerType: "student"},
+		} {
+			invoiceLookup.invoice = invoice
+			callsBefore := initializeCalls
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","invoice_number":"INV-SOUTH","amount_minor":100,"idempotency_key":"idem-cross-invoice"}`))
+			req.Host = "north-campus.campuscore.test"
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("invoice %+v: expected status %d, got %d", invoice, http.StatusBadRequest, rec.Code)
+			}
+			if initializeCalls != callsBefore {
+				t.Errorf("provider was called for invoice %+v not owned by the student and institution", invoice)
+			}
+		}
+		invoiceLookup.invoice = nil
+	})
+
+	t.Run("accepts invoice owned by student in current institution", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR001", "bursar", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		invoiceLookup.invoice = &models.Invoice{
+			InstitutionID: 1,
+			InvoiceNumber: "INV-NORTH",
+			OwnerID:       "STU001",
+			OwnerType:     "student",
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","invoice_number":"INV-NORTH","amount_minor":100,"idempotency_key":"idem-valid-invoice"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, rec.Code, rec.Body.String())
+		}
+		invoiceLookup.invoice = nil
+	})
+
+	t.Run("fails closed when invoice ownership lookup is unavailable", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR001", "bursar", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		invoiceLookup.err = errors.New("database unavailable")
+		callsBefore := initializeCalls
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","invoice_number":"INV-NORTH","amount_minor":100,"idempotency_key":"idem-invoice-error"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("expected status %d, got %d", http.StatusServiceUnavailable, rec.Code)
+		}
+		if initializeCalls != callsBefore {
+			t.Fatal("provider was called while invoice ownership could not be verified")
+		}
+		invoiceLookup.err = nil
+	})
+
+	t.Run("ignores client institution identifier", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"institution_id":999,"student_id":"STU-OTHER","amount_minor":100,"idempotency_key":"idem-institution"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected status %d, got %d", http.StatusCreated, rec.Code)
+		}
+		if initializedInstitution != 1 {
+			t.Fatalf("client institution_id changed institution context to %d", initializedInstitution)
+		}
+	})
+
+	t.Run("handles provider failure safely", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gateway.initialize = func(context.Context, int64, string, string, string, string, string, string, string, string, int64) (*services.PaymentInitialization, error) {
+			return nil, errors.New("provider unavailable")
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments/initialize", strings.NewReader(`{"student_id":"STU001","amount_minor":100,"idempotency_key":"idem-provider"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
+		}
+		gateway.initialize = func(_ context.Context, institutionID int64, studentID, invoiceNumber, feeType, session, currency, idempotencyKey, email, callbackURL string, amountMinor int64) (*services.PaymentInitialization, error) {
+			initializedInstitution = institutionID
+			initializedStudent = studentID
+			return &services.PaymentInitialization{Reference: "PAY-TEST", Status: "initializing"}, nil
+		}
+	})
+
 	t.Run("rejects unsupported method", func(t *testing.T) {
 		token, err := sessions.CreateSession("STU001", "student", 1)
 		if err != nil {
@@ -394,6 +644,36 @@ func TestFullRouterPaymentInitializationSecurity(t *testing.T) {
 		server.ServeHTTP(rec, req)
 		if rec.Code != http.StatusMethodNotAllowed {
 			t.Fatalf("expected status %d, got %d", http.StatusMethodNotAllowed, rec.Code)
+		}
+	})
+
+	t.Run("rejects invalid payment reference", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR001", "bursar", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments", strings.NewReader(`{"reference":"BAD-REFERENCE"}`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
+		}
+	})
+
+	t.Run("rejects reference belonging to another institution", func(t *testing.T) {
+		token, err := sessions.CreateSession("BURSAR002", "bursar", 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payments", strings.NewReader(`{"reference":"PAY-NORTH"}`))
+		req.Host = "south-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
 		}
 	})
 }
@@ -415,11 +695,58 @@ func TestFullRouterProfileAccessSecurity(t *testing.T) {
 			return nil
 		},
 	}
-	server, sessions := composedSecurityServer(t, lookup, userRepo, &fullRouterPaymentGateway{})
+	server, sessions, revocations := composedSecurityServer(t, lookup, userRepo, &fullRouterPaymentGateway{}, &fullRouterInvoiceLookup{})
 
 	t.Run("requires authentication", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/students/profile?id=OTHER", nil)
 		req.Host = "north-campus.campuscore.test"
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+		}
+	})
+
+	t.Run("rejects revoked session", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := revocations.RevokeSession(context.Background(), token, time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/students/profile?id=OTHER", nil)
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rec.Code)
+		}
+	})
+
+	t.Run("rejects expired access token", func(t *testing.T) {
+		now := time.Now()
+		claims := auth.Claims{
+			UserID:        "STU001",
+			Role:          "student",
+			InstitutionID: 1,
+			TokenType:     auth.AccessTokenType,
+			RegisteredClaims: jwt.RegisteredClaims{
+				Issuer:    "CampusCore",
+				ID:        "expired-profile-session",
+				IssuedAt:  jwt.NewNumericDate(now.Add(-time.Hour)),
+				NotBefore: jwt.NewNumericDate(now.Add(-time.Hour)),
+				ExpiresAt: jwt.NewNumericDate(now.Add(-time.Minute)),
+			},
+		}
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte("test-secret-for-full-router-profile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/students/profile", nil)
+		req.Host = "north-campus.campuscore.test"
+		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		server.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
@@ -457,6 +784,71 @@ func TestFullRouterProfileAccessSecurity(t *testing.T) {
 		}
 		if requestedInstitution != 1 || requestedID != "STU001" {
 			t.Fatalf("profile lookup used institution=%d id=%q", requestedInstitution, requestedID)
+		}
+		if !strings.Contains(rec.Body.String(), "STU001") || strings.Contains(rec.Body.String(), "OTHER") {
+			t.Fatalf("profile response did not contain only the authenticated user's record: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("versioned profile route rejects wrong and unsupported roles", func(t *testing.T) {
+		for _, role := range []string{"lecturer", "alumni"} {
+			token, err := sessions.CreateSession("USER001", role, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/student/profile", nil)
+			req.Host = "north-campus.campuscore.test"
+			req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Errorf("role %q: expected status %d, got %d", role, http.StatusForbidden, rec.Code)
+			}
+		}
+	})
+
+	t.Run("versioned profile route rejects unsupported method", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/student/profile", nil)
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected status %d, got %d", http.StatusMethodNotAllowed, rec.Code)
+		}
+	})
+
+	t.Run("rejects unsupported profile methods", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/students/profile", nil)
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("expected status %d, got %d", http.StatusMethodNotAllowed, rec.Code)
+		}
+	})
+
+	t.Run("rejects invalid profile update data", func(t *testing.T) {
+		token, err := sessions.CreateSession("STU001", "student", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPut, "/students/profile", strings.NewReader(`not-json`))
+		req.Host = "north-campus.campuscore.test"
+		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected status %d, got %d", http.StatusBadRequest, rec.Code)
 		}
 	})
 
@@ -497,6 +889,24 @@ func TestFullRouterProfileAccessSecurity(t *testing.T) {
 		server.ServeHTTP(rec, req)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("expected status %d, got %d", http.StatusForbidden, rec.Code)
+		}
+	})
+
+	t.Run("accepts matching institution JWT", func(t *testing.T) {
+		token, err := auth.GenerateAccessTokenForSession("STU001", "student", 1, "jwt-session-2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/students/profile", nil)
+		req.Host = "north-campus.campuscore.test"
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+		}
+		if requestedInstitution != 1 || requestedID != "STU001" {
+			t.Fatalf("JWT profile lookup used institution=%d id=%q", requestedInstitution, requestedID)
 		}
 	})
 }

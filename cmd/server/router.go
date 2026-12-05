@@ -471,16 +471,17 @@ func registerRoutes(
 	)
 
 	mux.Handle(
-		"GET /students/profile",
-		authMiddleware.Authenticate(
-			http.HandlerFunc(userHandler.GetProfile),
-		),
-	)
-	mux.Handle(
-		"PUT /students/profile",
-		authMiddleware.Authenticate(
-			http.HandlerFunc(userHandler.UpdateProfile),
-		),
+		"/students/profile",
+		authMiddleware.Authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case http.MethodGet:
+				userHandler.GetProfile(w, r)
+			case http.MethodPut:
+				userHandler.UpdateProfile(w, r)
+			default:
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			}
+		})),
 	)
 
 	// Lecturer
