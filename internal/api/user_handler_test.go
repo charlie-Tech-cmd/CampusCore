@@ -30,9 +30,11 @@ func userProfileRequest(method, body, userID, role string) *http.Request {
 
 func TestGetProfileUsesAuthenticatedUserID(t *testing.T) {
 	var requestedID string
+	var requestedInstitutionID int64
 	repo := &mockUserRepository{
-		getProfileFunc: func(_ int64, id string) (*models.User, error) {
+		getProfileFunc: func(institutionID int64, id string) (*models.User, error) {
 			requestedID = id
+			requestedInstitutionID = institutionID
 			return &models.User{ID: id}, nil
 		},
 	}
@@ -46,6 +48,38 @@ func TestGetProfileUsesAuthenticatedUserID(t *testing.T) {
 	}
 	if requestedID != "STU001" {
 		t.Fatalf("expected authenticated user ID STU001, got %q", requestedID)
+	}
+	if requestedInstitutionID != 1 {
+		t.Fatalf("expected institution ID 1, got %d", requestedInstitutionID)
+	}
+}
+
+func TestGetProfileUsesRequestInstitutionContext(t *testing.T) {
+	var requestedInstitutionID int64
+	repo := &mockUserRepository{
+		getProfileFunc: func(institutionID int64, id string) (*models.User, error) {
+			requestedInstitutionID = institutionID
+			return &models.User{ID: id, InstitutionID: institutionID}, nil
+		},
+	}
+	handler := NewUserHandler(services.NewUserService(repo))
+	req := httptest.NewRequest(http.MethodGet, "/students/profile?id=OTHER", nil)
+	ctx := context.WithValue(
+		req.Context(),
+		middleware.UserContextKey,
+		&auth.Session{UserID: "STU001", Role: "student", InstitutionID: 2},
+	)
+	ctx = tenant.WithInstitutionID(ctx, 2)
+	req = req.WithContext(ctx)
+	rec := httptest.NewRecorder()
+
+	handler.GetProfile(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d", http.StatusOK, rec.Code)
+	}
+	if requestedInstitutionID != 2 {
+		t.Fatalf("expected institution ID 2, got %d", requestedInstitutionID)
 	}
 }
 
@@ -90,6 +124,9 @@ func TestUpdateProfileIgnoresCallerSuppliedIdentityAndPermissions(t *testing.T) 
 	if updated.Surname != "Student" || updated.FirstName != "Sam" ||
 		updated.Email != "sam@example.test" || updated.Phone != "555-0100" {
 		t.Fatalf("editable profile fields were not applied: %+v", updated)
+	}
+	if updated.InstitutionID != 1 {
+		t.Fatalf("expected institution ID 1, got %d", updated.InstitutionID)
 	}
 }
 
