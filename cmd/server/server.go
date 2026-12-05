@@ -319,11 +319,25 @@ func newServer(
 
 	server := &http.Server{
 		Addr:         cfg.Host + ":" + cfg.Port,
-		Handler:      middleware.Logger(metrics.Middleware(middleware.Recovery(tenantMiddleware.Resolve(mux)))),
+		Handler:      composeHTTPHandler(mux, tenantMiddleware, metrics),
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,
 	}
 
 	return server, worker, nil
+}
+
+func composeHTTPHandler(
+	router http.Handler,
+	tenantMiddleware *middleware.TenantMiddleware,
+	metrics *observability.HTTPMetrics,
+) http.Handler {
+	return middleware.Logger(
+		metrics.Middleware(
+			middleware.Recovery(
+				tenantMiddleware.Resolve(router),
+			),
+		),
+	)
 }

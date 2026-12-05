@@ -15,6 +15,7 @@ import (
 	"campuscore/internal/auth"
 	"campuscore/internal/middleware"
 	"campuscore/internal/models"
+	"campuscore/internal/observability"
 	"campuscore/internal/payments"
 	"campuscore/internal/services"
 	"campuscore/internal/tenant"
@@ -327,7 +328,7 @@ func composedSecurityServer(t *testing.T, institutionLookup *fullRouterInstituti
 		"campuscore-demo-university",
 		"development",
 	)
-	return tenantMiddleware.Resolve(router), sessionManager, revocations
+	return composeHTTPHandler(router, tenantMiddleware, observability.NewHTTPMetrics()), sessionManager, revocations
 }
 
 func TestFullRouterPaymentInitializationSecurity(t *testing.T) {
