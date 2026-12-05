@@ -163,3 +163,32 @@ func TestAdmissionReviewAndEnrollmentRequireAdmin(t *testing.T) {
 		})
 	}
 }
+
+func TestResultApprovalRoutesRejectUnsupportedRoles(t *testing.T) {
+	router, sessions := securityTestRouter(t)
+
+	for _, role := range []string{"HOD", "dean", "student", "bursar", "librarian"} {
+		t.Run(role, func(t *testing.T) {
+			token, err := sessions.CreateSession("user-1", role, 1)
+			if err != nil {
+				t.Fatalf("create test session: %v", err)
+			}
+
+			for _, path := range []string{
+				"/api/v1/faculty/results/advance",
+				"/api/v1/faculty/results/reject",
+			} {
+				req := httptest.NewRequest(http.MethodPost, path, nil)
+				req = req.WithContext(tenant.WithInstitutionID(req.Context(), 1))
+				req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+				rec := httptest.NewRecorder()
+
+				router.ServeHTTP(rec, req)
+
+				if rec.Code != http.StatusForbidden {
+					t.Errorf("%s %s: expected status %d, got %d", role, path, http.StatusForbidden, rec.Code)
+				}
+			}
+		})
+	}
+}

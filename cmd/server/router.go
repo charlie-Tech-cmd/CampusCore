@@ -489,8 +489,6 @@ func registerRoutes(
 		authMiddleware.Authenticate(
 			authMiddleware.RequireRole(
 				"lecturer",
-				"HOD",
-				"dean",
 				"admin",
 			)(
 				http.HandlerFunc(lecturerHandler.AdvanceApproval),
@@ -544,8 +542,6 @@ func registerRoutes(
 		authMiddleware.Authenticate(
 			authMiddleware.RequireRole(
 				"lecturer",
-				"HOD",
-				"dean",
 				"admin",
 			)(
 				http.HandlerFunc(lecturerHandler.RejectApproval),

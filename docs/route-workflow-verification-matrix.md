@@ -34,7 +34,7 @@ student routes and operational routes are registered in
 | Course reads | `/api/v1/courses`, `/get`, `/department` | `Authenticate`; no route-level role restriction. |
 | Course writes | `/api/v1/courses/create`, `/update`, `/delete` | `Authenticate` plus `admin`. |
 | Results administration | `/api/v1/results/submit`, `/course`, `/update`, `/delete` | `Authenticate` plus `admin`. |
-| Result approval | `/api/v1/faculty/results/advance`, `/api/v1/faculty/results/reject` | `Authenticate` plus `lecturer`, `HOD`, `dean`, or `admin`. Confirm these role strings are valid and that the actor is assigned to the specific result/course. |
+| Result approval | `/api/v1/faculty/results/advance`, `/api/v1/faculty/results/reject` | `Authenticate` plus `lecturer` or `admin`. The governance model has no separate `HOD` or `dean` role; approval tiers are represented by result state. Confirm the actor is authorized for the specific result/course. |
 | Payments | `/api/v1/payments/config`, `/config/update`, `/config/test`, `/refund`, `/api/v1/payments` | `Authenticate` plus `admin` or `bursar`. |
 | Payments | `/api/v1/payments/initialize` | `Authenticate`; no route-level role restriction. Verify the handler binds the transaction to the authenticated user and institution. |
 | Payments | `/api/v1/payments/webhook` | No user authentication wrapper; provider signature and replay/idempotency checks are the security boundary. |
