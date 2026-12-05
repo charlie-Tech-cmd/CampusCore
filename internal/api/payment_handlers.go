@@ -106,6 +106,9 @@ func (h *PaymentHandler) Initialize(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"institution context is required"}`, http.StatusForbidden)
 		return
 	}
+	if middleware.CurrentUserRole(r) == "student" {
+		req.StudentID = middleware.CurrentUserID(r)
+	}
 	result, err := h.gatewayService.Initialize(
 		r.Context(),
 		institutionID,
